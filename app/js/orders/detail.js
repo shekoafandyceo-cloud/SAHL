@@ -470,8 +470,10 @@ export function renderDetail(){
     +(function(){
        // خصائص المنتج كاملة من الويبهوك — سطر واحد بس: manufacturer_note
        // بيشمل var كبادئة، فعرض الاتنين كان هيكرر «أبيض» و«أبيض 4 أدوار»
+       // (v91) id عشان saveProducts يخفيه لما السيرفر يشيل الخصائص — المنتج اللي بتوصفه اتبدّل (products-editor.js)
        var pr=orderProps(o);
-       return pr?'<div class="drow"><span class="dkey">خصائص المنتج</span>'+copyable(pr,'خصائص المنتج')+'</div>':'';
+       // «(من الموقع)»: ده اختيار العميل بنصّه — وقايمة «الخاصية» تحته هي اللي في المخزون (ممكن الاسمين يختلفوا: «4 أدوار مدور» = «4 دور»)
+       return pr?'<div class="drow" id="prop-row"><span class="dkey">خصائص المنتج <span style="font-size:.7rem;color:var(--muted)">(من الموقع)</span></span>'+copyable(pr,'خصائص المنتج')+'</div>':'';
      })()
     +'<div class="prod-list" id="prod-list"></div>'
     +'<button class="prod-add-btn" id="prod-add">+ إضافة منتج آخر</button>'

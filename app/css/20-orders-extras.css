@@ -133,3 +133,12 @@
 .cxr-note-line{margin-bottom:10px;color:#92400e;font-size:.82rem;font-weight:700;}
 .cxr-notes summary{cursor:pointer;font-size:.95rem;font-weight:900;color:var(--txt);margin-bottom:8px;}
 @media(max-width:600px){.cxr-wf{display:none;}.cxr-ws{display:inline;}.twrap .cxr-tbl th,.twrap .cxr-tbl td{padding:9px 4px !important;}.twrap .cxr-tbl td.nm,.twrap .cxr-tbl th:first-child{padding-inline-start:10px !important;}.cxr-chips{grid-template-columns:1fr 1fr;}.cxr-chips .cxr-chip:first-child{grid-column:1/-1;}.cxr-ctl{width:100%;}.cxr-ctl .fsel{flex:1;max-width:none;}}
+
+/* قايمة «الخاصية» جنب المنتج في محرر منتجات الأوردر — products-editor.js (v91 — 30 نوفمبر) */
+.prod-var{flex:1 1 104px;min-width:104px;max-width:180px;padding:10px 10px;background:#fff;border:1px solid var(--brd);border-radius:12px;color:var(--txt);font-size:.82rem;font-weight:700;direction:rtl;text-align:right;outline:none;font-family:inherit}
+.prod-var:focus{border-color:var(--acc);box-shadow:0 0 0 4px rgba(255,159,28,.1)}
+.prod-var[data-auto="1"]{border-style:dashed}
+.prod-var.need{border-color:#f59e0b;background:#fffbeb;color:#92400e}
+/* على الموبايل الصف اللي فيه خاصية (has-var) بيتقسم 3 سطور: المنتج · الخاصية · السعر والكمية — الباقي زي ما هو.
+   !important عشان قايمة المنتج والكمية عليهم flex في الـstyle والسعر عليه flex بـ!important فوق */
+@media (max-width:768px){.prod-item.has-var{flex-wrap:wrap}.prod-item.has-var .prod-select,.prod-item.has-var .prod-var{flex:1 1 100%!important;max-width:none}.prod-item.has-var .prod-price,.prod-item.has-var .prod-qty{flex:1 1 0!important}}
