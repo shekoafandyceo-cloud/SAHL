@@ -10,7 +10,8 @@ var _kd = null;
 
 // ── Custom Modal (replaces browser confirm/prompt) ──────────────
 export function showModal(opts){
-  // opts: { icon, title, sub, okLabel, okColor, input, inputOptional, inputValue, placeholder, onOk }
+  // opts: { icon, title, sub, okLabel, okColor, input, inputOptional, inputValue, placeholder, onOk, cancelLabel, onCancel }
+  // (v92) cancelLabel/onCancel: الزرار التاني باسم وفعل (زي «اشحن كده») — onCancel من **الزرار بس**، الضغط برّه الصندوق بيقفل وخلاص
   var bd=$id('cmodal-backdrop');
   var box=$id('cmodal-box');
   $id('cmodal-icon').textContent=opts.icon||'';
@@ -51,12 +52,15 @@ export function showModal(opts){
     }
   };
   var cancelHandler=function(){ close(); };
+  var cancelBtnHandler=function(){ close(); opts.onCancel&&opts.onCancel(); };
 
   // Re-wire buttons (remove old listeners)
   var newOk=okBtn.cloneNode(true); okBtn.parentNode.replaceChild(newOk,okBtn);
   var newCancel=$id('cmodal-cancel').cloneNode(true); $id('cmodal-cancel').parentNode.replaceChild(newCancel,$id('cmodal-cancel'));
   $id('cmodal-ok').addEventListener('click',okHandler);
-  $id('cmodal-cancel').addEventListener('click',cancelHandler);
+  // الزرار عنصر دائم — الاسم بيرجع «إلغاء» لأي مودال مابيحددش اسم
+  $id('cmodal-cancel').textContent=opts.cancelLabel||'إلغاء';
+  $id('cmodal-cancel').addEventListener('click',cancelBtnHandler);
   bd.addEventListener('click',function(e){ if(e.target===bd)cancelHandler(); },{once:true});
   // Enter key submits — الهاندلر القديم بيتشال الأول
   if(inp){

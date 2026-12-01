@@ -328,3 +328,5 @@ html.dark .cxr-chip.warn,html.dark .cxr-early{background:rgba(249,115,22,.12);bo
 html.dark .cxr-chip.warn b,html.dark .cxr-early,html.dark .cxr-why{color:#fdba74;}
 html.dark .prod-var{background:#131b2d;border-color:var(--brd);color:var(--txt);}
 html.dark .prod-var.need{background:#3a2a0a;border-color:#b45309;color:#fde68a;}
+/* (v92) زرار «📥 استلام بضاعة» — لونه ثابت في الليلي (قاعدة .rbtn الليلي كانت بترمّده) */
+html.dark .rbtn.stock-receive-btn,html.dark .rbtn.stock-receive-btn:hover{background:#2563eb;border-color:#2563eb;color:#fff;}

@@ -30,6 +30,7 @@ import { playScanTone, scanSoundOn, setScanSound, unlockAudio } from '../core/al
 import { whSoundCritical, whSoundSlot } from './scan-sound.js';
 import { whClipFor, whLoadSounds, whSound, whSoundsInit, whSoundsRender } from './wh-sounds.js';
 import { whUnknownCloseIfOther, whUnknownOpen } from './wh-unknown.js';
+import { receiveIsOpen, receiveOpen } from '../stock/receive.js';
 import { currentRole, currentTenantId, currentUser } from '../auth/auth.js';
 import { tourActive } from '../tour/tour.js';
 import { createKeyBuffer, isEndKey, looksScanned, parseWaybill, scanToLatin } from './scan-code.js';
@@ -159,7 +160,7 @@ var WH_WARN = {
   late:             '⏰ J&T كانت استلمته قبل السكان',
   unmatched:        '🔗 فيه منتج مش مربوط بالمخزن — الأدمن يربطه',
   unallocated:      '📦 اتخصم من «غير موزع» — الخاصية مش معروفة',
-  short:            '📉 المخزون بقى بالسالب — ظبط الرقم من «المخزون» (أو اعمل جرد)',
+  short:            '📉 المخزون بقى بالسالب — لو فيه بضاعة دخلت ومتسجّلتش سجّلها من «📥 استلام بضاعة»',
   multi_piece:      '🔢 الطرد فيه أكتر من قطعة — اتأكد إنهم كلهم جوّه',
   cod_mismatch:     '💰 مبلغ التحصيل عند J&T مختلف عن السيستم',
   cancel_requested: '⚠️ العميل طالب إلغاء',
@@ -499,6 +500,8 @@ function renderLog(){
 // الأولوية: بافر الزراير (مستقل عن لغة الكيبورد) ← نص الخانة بعد `scanToLatin` ← بحث بآخر الأرقام.
 function captureActive(){
   if(!whPageVisible() || whTab !== 'scan') return false;
+  // (v92) نافذة «📥 استلام بضاعة» مفتوحة: الكتابة ليها هي (أعداد)، وضربة السكانر بتتعرف جوّاها وبترجع هنا بـwhReceiveScan
+  if(receiveIsOpen()) return false;
   var bd = $id('cmodal-backdrop');
   if(bd && bd.style.display === 'flex') return false;
   var ovl = $id('ovl');
@@ -1180,6 +1183,7 @@ function onClick(e){
   else if(a === 'ship-anyway') whShipAnyway();
   else if(a === 'undo') whUndo(t.getAttribute('data-scan'), t.getAttribute('data-kind'));
   else if(a === 'unk-open'){ unlockAudio(); unkOpen(t.getAttribute('data-code')); return; }
+  else if(a === 'receive'){ if(e.detail > 1) return; whReceive(); return; }
   else if(a === 'pick'){ var c = t.getAttribute('data-code'); if(c){ unlockAudio(); whEnqueue(c, { src: 'manual' }); } }
   else if(a === 'leak-out') whLeakAct(t.getAttribute('data-oid'), 'out');
   else if(a === 'leak-dismiss') whLeakAct(t.getAttribute('data-oid'), 'dismiss');
@@ -1188,6 +1192,25 @@ function onClick(e){
   else if(a === 'focus') focusInput(true);
   else if(a === 'cam'){ var ci = $id('wh-cam-in'); if(ci) ci.click(); return; }
   if(whTab === 'scan' && a !== 'undo' && a !== 'ship-anyway' && a !== 'leak-out' && a !== 'leak-dismiss') focusInput();
+}
+
+// «📥 استلام بضاعة» (v92) من صفحة السكانر — نفس نافذة صفحة المخزون. السكانر لو ضرب وهي مفتوحة: الكود بييجي هنا
+// ويدخل الطابور عادي (نفس قاعدة المودال: السكان مايضيعش والنافذة تفضل مفتوحة)
+function whReceive(){
+  if(tourActive){ toast('الاستلام مش متاح في الجولة التعريفية', 'er'); return; }
+  receiveOpen({
+    onScan: whReceiveScan,
+    onDone: function(){ setTimeout(loadBoard, 400); },
+    onClose: function(){ setTimeout(focusInput, 30); }
+  });
+}
+function whReceiveScan(code){
+  var now = Date.now();
+  if(code === whLastCode && now - whLastAt < WH_DEDUPE_MS) return;      // قراية مزدوجة من السكانر
+  whLastCode = code; whLastAt = now;
+  unlockAudio();
+  whEnqueue(code, { raw: code });
+  toast('📦 السكان اتسجّل — نافذة الاستلام لسه مفتوحة', 'ok');
 }
 
 // نتيجة التسجيل بتمشي زي أي سكان (الكارت · السجل · «وصل» · القوايم)

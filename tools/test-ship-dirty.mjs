@@ -198,7 +198,8 @@ console.log('\n  المعايرات:');
 }
 {
   // v80: autoShipFlow اتشالت مع مسار بوسطة — الحارس بقى في jtShipStart
-  const p = await openApp([['ship.js', /(if\(!ord \|\| !shippable\(ord\) \|\| !isJt\(\)\) return;\n)  if\(blockIfProductsDirty\(\)\) return;\n/, '$1']]);
+  // v92: الحارس بقى مرتين في jtShipStart (قبل سؤال «الخاصية» وبعد ما الرد يرجع) — المعايرة بتشيل الاتنين
+  const p = await openApp([['ship.js', /(if\(!ord \|\| !shippable\(ord\) \|\| !isJt\(\)\) return;\n)  if\(blockIfProductsDirty\(\)\) return;\n([\s\S]*?)    if\(blockIfProductsDirty\(\)\) return;\n(    if\(!gaps\.length\))/, '$1$2$3']]);
   ok(!(await scenarioRemoved(p)), 'معايرة ب) شيل الحارس من jtShipStart → فحص 2 بيقع');
   await p.context().close();
 }

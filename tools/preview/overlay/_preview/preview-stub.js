@@ -142,7 +142,8 @@
              wholesale_price: [380, 640, 395, 260, 190][i],
              parent_id:null, variant_label:null };
   });
-  [['أسود',28],['أبيض',12],['روز',3]].forEach(function(v, k){
+  // (v92) «روز» بالسالب — بانر «أصناف رصيدها بالسالب» وزرار «📥 استلام بضاعة» يبانوا في المعاينة
+  [['أسود',28],['أبيض',12],['روز',-2]].forEach(function(v, k){
     STOCK.push({ id:'prd-0-v'+k, tenant_id:TENANT, name:PRODUCTS[0]+' — '+v[0], active:true,
                  current_qty:v[1], unit_price:615, wholesale_price:380,
                  parent_id:'prd-0', variant_label:v[0] });
@@ -157,6 +158,8 @@
 
   // حركات المخزون — ده اللي عمود التاريخ بيتجرّب عليه
   var MOVES = [];
+  // (v92) استلامات البضاعة — «🕘 آخر استلامات» في نافذة الاستلام
+  var RECEIPTS = [];
   for(var k = 0; k < 22; k++){
     var out = k % 3 !== 0;
     MOVES.push({
@@ -368,6 +371,7 @@
     v_stock_products: STOCK,
     stock_products: STOCK,
     stock_movements: MOVES,
+    stock_receipts: RECEIPTS,
     wa_conversations: WA_CONVOS, wa_messages: WA_MSGS, wa_quick_replies: WA_QR,
     // قوالب «شات جديد» — من غير الصف ده الزرار مايبانش خالص في المعاينة
     // (الواجهة بتخفيه لما مفيش قالب مسجّل)، فالمالك مايقدرش يجرّب الميزة.
@@ -1122,6 +1126,37 @@
         review_note:jr.review_note, reviewed_at:jr.reviewed_at, reviewed_by_name:jr.reviewed_by_name, updated_at:jr.updated_at }, error:null });
     }
     if(String(name).indexOf('wh_') === 0){ var whr = whRpc(name, args || {}); if(whr) return Promise.resolve({ data: whr, error:null }); }
+    // (v92) «📥 استلام بضاعة» — بيحرّك رصيد المعاينة فعلاً (الكروت والبانر بيتحدّثوا) + التراجع + سؤال «الخاصية مش متحددة» قبل شحن J&T
+    if(name === 'stock_receive'){
+      var rl = (args && args.p_lines) || [], rtot = 0, rbad = null;
+      rl.forEach(function(l){ var pp = whStock(l.product_id);
+        if(pp && STOCK.some(function(x){ return x.parent_id === pp.id && x.active !== false; })) rbad = pp; });
+      if(rbad) return Promise.resolve({ data:{ ok:false, code:'variant_required', product_id:rbad.id, name:rbad.name }, error:null });
+      var rlines = rl.map(function(l){ var pp = whStock(l.product_id); if(pp) pp.current_qty = (pp.current_qty || 0) + l.qty; rtot += l.qty;
+        return { product_id:l.product_id, name: pp ? pp.name : '', qty:l.qty, movement_id:'rm-' + l.product_id, qty_after: pp ? pp.current_qty : null }; });
+      var rid = 100 + RECEIPTS.length;
+      RECEIPTS.unshift({ id:rid, tenant_id:TENANT, client_id:args.p_client_id, created_by:UID, created_by_name:'أدمن المعاينة', created_at:new Date().toISOString(),
+        note:(args && args.p_note) || null, lines:rlines, total_qty:rtot, reversed_at:null, reversed_by_name:null, reverse_reason:null });
+      return Promise.resolve({ data:{ ok:true, code:'ok', receipt_id:rid, lines:rlines, total_qty:rtot, by:'أدمن المعاينة' }, error:null });
+    }
+    if(name === 'stock_receive_undo'){
+      var rr = RECEIPTS.filter(function(x){ return x.id === (args && args.p_receipt_id); })[0];
+      if(!rr) return Promise.resolve({ data:{ ok:false, code:'not_found' }, error:null });
+      if(rr.reversed_at) return Promise.resolve({ data:{ ok:false, code:'already_reversed' }, error:null });
+      (rr.lines || []).forEach(function(l){ var pp = whStock(l.product_id); if(pp) pp.current_qty -= l.qty; });
+      rr.reversed_at = new Date().toISOString(); rr.reversed_by_name = 'أدمن المعاينة'; rr.reverse_reason = (args && args.p_reason) || null;
+      return Promise.resolve({ data:{ ok:true, code:'ok', receipt_id:rr.id, skipped:0 }, error:null });
+    }
+    if(name === 'order_variant_gaps'){
+      var go = TABLES.orders.filter(function(o){ return o.id === (args && args.p_order_id); })[0], gg = [];
+      String((go && go.product_name) || '').split('\n').forEach(function(l, i){
+        var gn = l.replace(/^\+\s*/, '').replace(/\s*\(عدد \d+\)\s*$/, '').trim();
+        var gp = STOCK.filter(function(x){ return x.name === gn && !x.parent_id; })[0];
+        if(gp && STOCK.some(function(x){ return x.parent_id === gp.id; }) && !(i === 0 && (go.manufacturer_note || go['var'])))
+          gg.push({ line_no:i + 1, text:gn, product_id:gp.id, name:gn });
+      });
+      return Promise.resolve({ data:{ ok:true, gaps:gg }, error:null });
+    }
     if(name === 'sahl_orders_stats') return Promise.resolve({ data: stats(args), error:null });
     // تنبيه الدمج (v82): أوردرات «جاهز للشحن» اللي تليفونها متكرر بس — نفس تطبيع normalizePhone (زي الـSQL)
     if(name === 'merge_candidates_v1'){

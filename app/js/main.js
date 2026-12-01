@@ -110,6 +110,7 @@ import './warehouse/scan-code.js';
 import './warehouse/scan-sound.js';
 import './warehouse/wh-sounds.js';
 import './warehouse/wh-unknown.js';
+import './stock/receive.js';
 import './warehouse/wh-admin.js';
 
 // (الموديولات strict تلقائياً — التوجيه القديم اتشال)

@@ -154,11 +154,80 @@ function blockIfProductsDirty(){
 }
 
 // ── مسار J&T — بوليصة حقيقية بفلوس ───────────────────────────────────
+// (v92) قبل البوليصة: سطر منتجه ليه خصائص (ألوان/مقاسات) في المخزون والأوردر مش محدد أنهي واحد = السكانر هيخصمه من
+// «غير موزع» ورصيد الألوان يبوظ (46 من 49 سطر «غير موزع» في 30 يوم كانوا أوردرات متعدّلة). السؤال للسيرفر
+// (`order_variant_gaps` = حل السكانر نفسه بالحرف). 🔴 تنبيه مش قفل: لون مش متسجّل في المخزون مايوقفش الشحن («اشحن كده»).
+// 🔴 أي عطل في السؤال (سيرفر قديم · نت · 4 ثواني) = الشحن بيكمّل عادي — الحارس مايبقاش هو اللي موقّف الشغل.
+var gapBusy = false;
+function variantGaps(ord){
+  return new Promise(function(resolve){
+    var done = false;
+    var fin = function(v){ if(done) return; done = true; clearTimeout(t); resolve(v); };
+    var t = setTimeout(function(){ fin([]); }, 4000);
+    try{
+      Promise.resolve(sb.rpc('order_variant_gaps', { p_order_id: ord.id })).then(function(r){
+        var d = r && !r.error && r.data;
+        fin(d && d.ok && Array.isArray(d.gaps) ? d.gaps : []);
+      }, function(){ fin([]); });
+    }catch(e){ fin([]); }
+  });
+}
+function focusVariantPick(gaps){
+  var all = Array.prototype.slice.call(document.querySelectorAll('#dcnt .prod-var'));
+  var shown = function(x){ return x && x.style.display !== 'none'; };
+  var g0 = gaps[0] || {};
+  var vs = all[(g0.line_no || 1) - 1];
+  if(!shown(vs)) vs = all.filter(shown)[0] || null;
+  var put = '';
+  if(vs){
+    // السيرفر عرف الخاصية من سعر القطعة (mismatch/price): بنحطّها في القايمة كأن الموظف اختارها — لسه لازم يراجع ويدوس حفظ
+    var want = g0.by_price ? String(g0.name || '') + ' — ' + String(g0.by_price) : '';
+    if(want && Array.prototype.some.call(vs.options, function(o){ return o.value === want; })){
+      vs.value = want;
+      vs.dispatchEvent(new Event('change', { bubbles: true }));
+      put = String(g0.by_price);
+    }
+    vs.classList.add('need');
+    try{ vs.scrollIntoView({ block: 'center', behavior: 'instant' }); vs.focus(); }catch(e){ /* مفيش فوكس */ }
+  }
+  var st = $id('prod-status');
+  if(st){
+    st.textContent = put ? '🎨 اتحطّت «' + put + '» من سعر القطعة — راجعها ودوس «💾 حفظ المنتجات»، وبعدين اشحن'
+                         : '🎨 اختار «الخاصية» جنب المنتج واحفظ — وبعدين اشحن';
+    st.className = 'save-status';
+  }
+}
 function jtShipStart(){
   var ord = sel;
   if(!ord || !shippable(ord) || !isJt()) return;
   if(blockIfProductsDirty()) return;
-  jtShipFlow(ord);
+  if(gapBusy) return;
+  gapBusy = true;
+  variantGaps(ord).then(function(gaps){
+    gapBusy = false;
+    var cur = sel;
+    if(!cur || cur.id !== ord.id || !shippable(cur)) return;      // النافذة اتقفلت أو اتبدّلت واحنا بنسأل
+    if(blockIfProductsDirty()) return;
+    if(!gaps.length){ jtShipFlow(cur); return; }
+    // kind (السيرفر — نفس حل السكانر): unallocated/من غير = مش معروف · mismatch = المكتوب خاصية والسعر سعر خاصية تانية · price = من السعر بس
+    var names = [], unknown = false;
+    gaps.forEach(function(g){
+      var n = String((g && g.name) || '').trim(), by = String((g && g.by_price) || '').trim(), pr = String((g && g.props) || '').trim();
+      if(!n) return;
+      if(g.kind === 'mismatch' && by) n += ' — مكتوب «' + pr + '» والسعر سعر «' + by + '»';
+      else if(g.kind === 'price' && by) n += ' — السعر سعر «' + by + '» ومش مكتوبة في الأوردر';
+      else unknown = true;
+      if(names.indexOf(n) < 0) names.push(n);
+    });
+    showModal({ icon: '🎨', title: unknown ? 'لون / مقاس المنتج مش متحدد' : 'لون / مقاس المنتج محتاج تأكيد',
+      sub: (unknown ? 'المنتج ده ليه ألوان/مقاسات في المخزون والأوردر مش محدد أنهي واحد:' : 'الخاصية المكتوبة في الأوردر مش ماشية مع سعر القطعة:')
+        + '\n• ' + names.join('\n• ')
+        + '\n\nاختار «الخاصية» جنب المنتج واحفظ، وبعدين اشحن — عشان يتخصم من اللون الصح ويتطبع في البوليصة.'
+        + '\nمفيش خاصية مناسبة في القايمة؟ دوس «اشحن كده» وبلّغ الأدمن يضيفها.',
+      okLabel: '✏️ هختار الخاصية', cancelLabel: 'اشحن كده',
+      onOk: function(){ focusVariantPick(gaps); },
+      onCancel: function(){ var c = sel; if(c && c.id === ord.id && shippable(c) && !blockIfProductsDirty()) jtShipFlow(c); } });
+  });
 }
 
 function findRow(id){

@@ -15,6 +15,7 @@ import { tourActive } from '../tour/tour.js';
 import { loadBostaInventoryCard } from '../orders/cards.js';
 import { movementWholesalePrice, renderProductPerformance } from '../orders/costs.js';
 import { ensureTenant, isAdmin, requireAdmin } from '../orders/guards.js';
+import { receiveOpen } from './receive.js';
 
 export function stockSetProducts(v){ stockProducts = v || []; }
 
@@ -82,10 +83,13 @@ export function updateStockStats(){
   // كارت «المنتجات» بيعدّ العيلات (الأم أو المنتج المستقل) — مش صفوف الخصائص
   var families=stockProducts.filter(function(p){return !p.parent_id;});
   $id('st-products').textContent=num(families.length);
-  var totalQty=stockProducts.reduce(function(s,p){return s+(p.current_qty||0);},0);
-  $id('st-qty').textContent=num(totalQty);
-  var totalVal=stockProducts.reduce(function(s,p){return s+((p.current_qty||0)*(p.wholesale_price||0));},0);
-  $id('st-value').textContent=num(totalVal)+' ج';
+  // 🔴 (v92) السالب مابينقّصش من الإجمالي: رصيد بالسالب = بضاعة دخلت ومتسجّلتش (أو طرد لونه مش متحدد) مش «قطع ناقصة»،
+  // وكان بيطرح قيمته من قيمة باقي المخزون. الحساب بالعيلة: «غير موزع» بالسالب بيتطرح من ألوان نفس المنتج (القطع
+  // دي خرجت منهم فعلاً) — والعيلة اللي مجموعها بالسالب = صفر. والأصناف اللي بالسالب بتتقال في البانر تحت الكروت.
+  var tot=stockTotals();
+  $id('st-qty').textContent=num(tot.qty);
+  $id('st-value').textContent=num(tot.val)+' ج';
+  renderNegBanner();
   // أم ليها خصائص وكمية «غير الموزع» بتاعتها صفر = حالة طبيعية مش نفاد —
   // النفاد بيتعدّ على الخصائص نفسها والمنتجات المستقلة بس
   var empty=stockProducts.filter(function(p){
@@ -93,6 +97,44 @@ export function updateStockStats(){
     return (p.current_qty||0)<=0;
   }).length;
   $id('st-empty').textContent=num(empty);
+}
+
+// إجمالي القطع والقيمة — بالعيلة ومن غير ما السالب ينقّص من غيره (v92)
+export function stockTotals(){
+  var fam={};
+  (stockProducts||[]).forEach(function(p){
+    var k=p.parent_id||p.id, f=fam[k]||(fam[k]={qty:0,val:0}), q=p.current_qty||0;
+    f.qty+=q; f.val+=q*(p.wholesale_price||0);
+  });
+  var qty=0, val=0;
+  Object.keys(fam).forEach(function(k){ qty+=Math.max(0,fam[k].qty); val+=Math.max(0,fam[k].val); });
+  return {qty:qty, val:val};
+}
+// الأصناف اللي رصيدها بالسالب (الأم اللي ليها خصائص = «غير موزع»)
+export function stockNegatives(){
+  return (stockProducts||[]).filter(function(p){ return (p.current_qty||0)<0 && p.active!==false; })
+    .map(function(p){ var pool=!p.parent_id&&hasVariants(p.id); return {id:p.id, name:(p.name||'')+(pool?' (غير موزع)':''), qty:p.current_qty||0, pool:pool}; })
+    .sort(function(a,b){ return a.qty-b.qty; });
+}
+function renderNegBanner(){
+  var el=$id('stock-neg'); if(!el)return;
+  var neg=tourActive?[]:stockNegatives();
+  if(!neg.length){ el.hidden=true; el.innerHTML=''; return; }
+  var pools=neg.filter(function(n){return n.pool;}).length;
+  el.hidden=false;
+  el.innerHTML='<div class="stock-neg-t">⚠️ <b>'+num(neg.length)+'</b> '+(neg.length===1?'صنف رصيده':'أصناف رصيدها')+' بالسالب — يعني اتباع منها أكتر من اللي متسجّل إنه دخل. '
+    +'السالب مابقاش بينقّص من «القطع» و«القيمة» فوق.</div>'
+    +'<div class="stock-neg-l">'+neg.slice(0,12).map(function(n){
+        return '<span class="stock-neg-i">'+esc(n.name)+' <b dir="ltr">'+esc(String(n.qty))+'</b></span>';
+      }).join('')+(neg.length>12?'<span class="stock-neg-i">+'+num(neg.length-12)+' تاني</span>':'')+'</div>'
+    +'<div class="stock-neg-a"><button type="button" class="rbtn stock-receive-btn stock-neg-btn">📥 بضاعة دخلت ومتسجّلتش؟ سجّل استلام</button>'
+    +(pools?'<span class="stock-neg-n">«غير موزع» بالسالب = طرود خرجت ولونها مش متحدد — الأدمن يسحبها من اللون الصح (✏️ تعديل ← ↩ استرجاع).</span>':'')+'</div>';
+}
+// «📥 استلام بضاعة» — لأي موظف (الأدمن بس هو اللي بيسجّل حركة يدوية)
+export function openReceive(){
+  if(tourActive){ toast('الاستلام مش متاح في الجولة التعريفية','er'); return; }
+  if(!ensureTenant())return;
+  receiveOpen({onDone:function(){ loadStock(); }});
 }
 
 export function renderProducts(){
@@ -159,7 +201,7 @@ export function renderProducts(){
       +'<td><span class="qty-cell '+qtyCls(famQty)+'">'+num(famQty)+'</span></td>'
       +(isAdmin?'<td class="price-cell">'+(p.wholesale_price?num(p.wholesale_price)+' ج':'—')+'</td>':'')
       +'<td class="price-cell">'+(p.unit_price?num(p.unit_price)+' ج':'—')+'</td>'
-      +(isAdmin?'<td class="price-cell">'+num(famVal)+' ج</td>':'')
+      +(isAdmin?'<td class="price-cell">'+(famVal<0?'—':num(famVal)+' ج')+'</td>':'')
       +(isAdmin?'<td><button class="prod-edit-btn" data-id="'+p.id+'">✏️ تعديل</button></td>':'')
       +'</tr>';
     if(fam){
@@ -170,14 +212,16 @@ export function renderProducts(){
           +'<td><span class="qty-cell '+qtyCls(cq)+'">'+num(cq)+'</span></td>'
           +(isAdmin?'<td class="price-cell">'+(c.wholesale_price?num(c.wholesale_price)+' ج':'—')+'</td>':'')
           +'<td class="price-cell">'+(c.unit_price?num(c.unit_price)+' ج':'—')+'</td>'
-          +(isAdmin?'<td class="price-cell">'+num(cq*(c.wholesale_price||0))+' ج</td>':'')
+          +(isAdmin?'<td class="price-cell">'+(cq<0?'—':num(cq*(c.wholesale_price||0))+' ج')+'</td>':'')
           +(isAdmin?'<td><button class="prod-edit-btn" data-id="'+c.id+'">✏️ تعديل</button></td>':'')
           +'</tr>';
       });
-      // رصيد الأم نفسها = كمية لسه ماتوزعتش على الخصائص
-      if((p.current_qty||0)>0){
+      // رصيد الأم نفسها = كمية لسه ماتوزعتش على الخصائص · (v92) وبالسالب = طرود خرجت ولونها مش متحدد — كان مستخبي
+      // (الصف بيظهر للموجب بس) وإجمالي العيلة ناقص من غير ما حد يعرف منين
+      if((p.current_qty||0)!==0){
+        var poolNeg=(p.current_qty||0)<0;
         h+='<tr class="var-row'+(open?'':' hid')+'" data-parent="'+p.id+'">'
-          +'<td class="nm var-nm pool-nm" title="كمية متسجلة على المنتج نفسه من غير خاصية — وزعها من محرر المنتج">↳ غير موزع</td>'
+          +'<td class="nm var-nm pool-nm" title="'+(poolNeg?'طرود خرجت من المنتج ده ولونها/مقاسها مش متحدد — اسحبها من اللون الصح من محرر المنتج (↩ استرجاع)':'كمية متسجلة على المنتج نفسه من غير خاصية — وزعها من محرر المنتج')+'">↳ غير موزع'+(poolNeg?' (بالسالب)':'')+'</td>'
           +'<td><span class="qty-cell '+qtyCls(p.current_qty||0)+'">'+num(p.current_qty||0)+'</span></td>'
           +(isAdmin?'<td class="price-cell">—</td>':'')
           +'<td class="price-cell">—</td>'
@@ -626,5 +670,11 @@ export function initStockTabs(){
 export function initStockButtons(){
   $id('add-product-btn').addEventListener('click',function(){openProductEditor(null);});
   $id('add-mov-btn').addEventListener('click',openMovementEditor);
+  // «📥 استلام بضاعة» (v92): زرارين في التابين + زرار البانر (بيترسم ديناميك) — تفويض على الصفحة
+  var page=$id('page-stock');
+  if(page) page.addEventListener('click',function(e){
+    var b=e.target.closest?e.target.closest('.stock-receive-btn'):null;
+    if(b){ if(e.detail>1)return; openReceive(); }
+  });
 }
 
