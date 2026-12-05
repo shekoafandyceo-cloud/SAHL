@@ -4,7 +4,7 @@
 #   الحي:   نص test-run.sql زي ما هو في execute_sql — كله بيرجع (RAISE). 🔴 مفيش DROP/DELETE/TRUNCATE في الملف (أداة MCP بتلغي الطلب — درس 53).
 import re, hashlib, sys, os
 HERE=os.path.dirname(os.path.abspath(__file__))
-p=os.path.join(HERE,'..','..','supabase','migrations','20261205130000_att_checkin.sql')
+p=os.path.join(HERE,'..','..','supabase','migrations','20261205140527_att_checkin.sql')
 s=open(p,encoding='utf-8').read()
 parts=re.split(r'^-- ##.*$', s, flags=re.M)[1:]
 stmts=[]
