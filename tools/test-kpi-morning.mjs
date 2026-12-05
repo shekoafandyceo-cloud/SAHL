@@ -273,7 +273,7 @@ console.log('── 5) التاب مخفية');
   await p2.close();
 }
 {
-  const p = await boot({ role: 'employee', board: board(), hidden: true, routes: [[KPI_ROUTE, swap('  if (document.hidden || userBusy()) { kpi.pending = true; return; }', '  if (userBusy()) { kpi.pending = true; return; }')]] });
+  const p = await boot({ role: 'employee', board: board(), hidden: true, routes: [[KPI_ROUTE, swap('  if (document.hidden || userBusy() || attHolds()) { kpi.pending = true; return; }', '  if (userBusy() || attHolds()) { kpi.pending = true; return; }')]] });
   ok(await isOpen(p), '(هـ) معايرة: شيل انتظار التاب المخفية → بتفتح ومحدش شايفها → 5أ بيقع');
   await p.close();
 }
@@ -568,7 +568,7 @@ const H = 3600e3;
   await focus(p);
   ok((await calls(p)).length === 2 && (await isOpen(p)), '15س) بطّل يكتب: فتحت من غير نداء تاني');
   await p.close();
-  const p2 = await boot({ role: 'employee', board: board(), routes: [[KPI_ROUTE, swap("  if (document.hidden || userBusy()) { kpi.pending = true; return; }", "  if (document.hidden) { kpi.pending = true; return; }")]] });
+  const p2 = await boot({ role: 'employee', board: board(), routes: [[KPI_ROUTE, swap("  if (document.hidden || userBusy() || attHolds()) { kpi.pending = true; return; }", "  if (document.hidden || attHolds()) { kpi.pending = true; return; }")]] });
   await p2.click('#kpi-go');
   await shift(p2, 21 * H + 5 * 60e3);
   await setDay(p2, '2026-12-06', '2026-12-06T04:05:00Z');

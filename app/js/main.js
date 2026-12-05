@@ -31,6 +31,7 @@ import { fetchProfileAndEnter, initLoginForm, initSignupForm } from './auth/auth
 
 import { initTourResize, tourActive, tourFinish, tourNext, tourPrev, tourStart } from './tour/tour.js';
 import { initKpi } from './kpi/kpi.js';
+import './att/att.js';            // الحضور من الموبايل (v94) — `kpi.js` هو اللي بيشغّله؛ السطر ده عشان يتطلب مع أول موجة
 
 import { initFinanceAndIssues, loadFinance } from './finance/finance.js';
 

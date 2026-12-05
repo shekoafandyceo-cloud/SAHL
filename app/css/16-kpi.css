@@ -130,3 +130,142 @@
   .kpi-go{flex:1 1 auto;}
   .kpi-upd{display:none;}
 }
+
+/* ═════════ الحضور من الموبايل (v94 · 5 ديسمبر 2026) — js/att/att.js ═════════
+   ورقة التسجيل (.att-bd) فوق شاشة الصبح · نافذة الأدمن (.attm-bd) فوقهم · مودال التأكيد (9999) فوق الكل. */
+
+/* ── ورقة التسجيل ── */
+.att-bd{display:none;position:fixed;inset:0;z-index:9991;background:rgba(15,23,42,.5);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px;}
+.att-bd.open{display:flex;}
+.att-box{width:420px;max-width:100%;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;background:#fff;border-radius:26px;padding:22px 22px 20px;
+  display:flex;flex-direction:column;gap:12px;box-shadow:0 30px 80px rgba(15,23,42,.3);color:#111827;outline:none;animation:kpiIn .22s ease;}
+.att-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
+.att-head h2{font-size:22px;font-weight:900 !important;line-height:1.4;color:#111827;}
+.att-x{flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1px solid #e5e9f4;background:#fff;color:#64748b;font-size:14px;cursor:pointer;line-height:1;}
+.att-x:hover{border-color:#cbd5e1;color:#111827;}
+.att-p{font-size:15px;font-weight:600 !important;color:#475569;line-height:1.8;}
+.att-clock{font-size:15px;color:#334155;background:#f8fafc;border-radius:14px;padding:12px 16px;display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+.att-clock b{font-family:'JetBrains Mono',monospace;font-size:30px;font-weight:800 !important;color:#111827;letter-spacing:-.02em;}
+.att-pill{font-size:13.5px;border-radius:12px;padding:9px 13px;line-height:1.7;}
+.att-pill.g{background:#ecfdf5;color:#047857;}
+.att-pill.a{background:#fffbeb;color:#92400e;}
+.att-go{font-family:'Cairo',sans-serif;font-size:17px;font-weight:900 !important;border:0;border-radius:16px;padding:15px 20px;min-height:54px;cursor:pointer;
+  background:linear-gradient(135deg,#ff9f1c,#ffbf69);color:#211300;box-shadow:0 10px 22px rgba(255,159,28,.28);}
+.att-go:disabled{opacity:.6;cursor:default;box-shadow:none;}
+.att-fine{font-size:12.5px;font-weight:600 !important;color:#64748b;line-height:1.8;}
+.att-prob{border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;line-height:1.8;}
+.att-prob b{font-size:17px;font-weight:900 !important;}
+.att-prob span{font-size:14px;font-weight:600 !important;}
+.att-prob.r{background:#fef2f2;color:#b91c1c;}
+.att-prob.a{background:#fffbeb;color:#92400e;}
+.att-prob.b{background:#eff6ff;color:#1d4ed8;}
+.att-res{border-radius:18px;padding:14px 18px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
+.att-res span{font-size:16px;font-weight:800 !important;}
+.att-res b{font-family:'JetBrains Mono',monospace;font-size:38px;font-weight:800 !important;letter-spacing:-.03em;}
+.att-res.g{background:#ecfdf5;color:#047857;}
+.att-res.r{background:#fef2f2;color:#b91c1c;}
+.att-res.a{background:#fffbeb;color:#92400e;}
+.att-mini{border:1px solid #e5e9f4;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;}
+.att-mini-t{font-size:13px;font-weight:800 !important;color:#475569;}
+.att-msg{font-size:13.5px;color:#b91c1c;background:#fef2f2;border-radius:12px;padding:9px 13px;line-height:1.7;}
+
+/* ── الأسابيع الأربعة (الورقة · كارت «المواعيد» · نافذة الأدمن) ── */
+.att-weeks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+.att-wk{border:1px solid #e5e9f4;border-radius:12px;padding:7px 2px;text-align:center;overflow:hidden;display:flex;flex-direction:column;gap:1px;background:#fff;min-width:0;}
+.att-wk-n{font-size:11.5px;color:#64748b;white-space:nowrap;}
+.att-wk-s{font-size:12.5px;font-weight:900 !important;color:#111827;white-space:nowrap;}
+.att-mini .att-wk-s{font-size:12px;}
+.att-wk.ok{background:#ecfdf5;border-color:#a7f3d0;}
+.att-wk.ok .att-wk-n,.att-wk.ok .att-wk-s{color:#047857;}
+.att-wk.lost{background:#fef2f2;border-color:#fecaca;}
+.att-wk.lost .att-wk-n,.att-wk.lost .att-wk-s{color:#b91c1c;}
+.att-wk.now{background:#eff6ff;border-color:#bfdbfe;}
+.att-wk.now .att-wk-n,.att-wk.now .att-wk-s{color:#1d4ed8;}
+.att-wk.next .att-wk-s,.att-wk.na .att-wk-s{color:#94a3b8;}
+
+/* ── جوّه شاشة الصبح ── */
+.att-line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px;border-radius:14px;padding:10px 14px;line-height:1.7;}
+.att-line.g{background:#ecfdf5;color:#047857;}
+.att-line.r{background:#fef2f2;color:#b91c1c;}
+.att-line.a{background:#fffbeb;color:#92400e;}
+.att-link{font-family:'Cairo',sans-serif;font-size:13px;background:#fff;border:1px solid #d7deee;border-radius:11px;padding:6px 12px;color:#111827;cursor:pointer;white-space:nowrap;}
+.att-link:hover{border-color:var(--acc);}
+.att-badge{font-style:normal;display:inline-block;min-width:18px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;line-height:18px;text-align:center;padding:0 5px;margin-inline-start:4px;}
+.att-off-ok{font-size:12.5px;color:#64748b;}
+
+/* ── نافذة الأدمن ── */
+.attm-bd{display:none;position:fixed;inset:0;z-index:9992;background:rgba(15,23,42,.5);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px;}
+.attm-bd.open{display:flex;}
+.attm-box{width:900px;max-width:100%;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);background:#fff;border-radius:26px;display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 30px 80px rgba(15,23,42,.3);color:#111827;outline:none;animation:kpiIn .22s ease;}
+.attm-head{flex:0 0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:18px 22px 12px;border-bottom:1px solid #eef2f7;}
+.attm-head h2{font-size:20px;font-weight:900 !important;color:#111827;}
+.attm-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-inline-end:auto;}
+.attm-tab{font-family:'Cairo',sans-serif;font-size:13.5px;border:1px solid #e5e9f4;background:#fff;border-radius:999px;padding:6px 14px;color:#475569;cursor:pointer;white-space:nowrap;}
+.attm-tab.on{background:#111827;border-color:#111827;color:#fff;}
+.attm-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:16px 22px 22px;display:flex;flex-direction:column;gap:10px;}
+.attm-net,.attm-this{font-size:13.5px;border-radius:14px;padding:10px 14px;line-height:1.8;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.attm-net.g{background:#ecfdf5;color:#047857;}
+.attm-net.n,.attm-this{background:#f8fafc;color:#334155;}
+.attm-this span{flex:1 1 240px;}
+.attm-row{border:1px solid #e5e9f4;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;}
+.attm-row.col{flex-direction:column;align-items:stretch;}
+.attm-row.col .attm-who,.attm-row.col .attm-mid{flex:0 0 auto;}   /* الـbasis بتاع الصف الأفقي كان بيتحسب ارتفاع في العمود = فراغ 170px */
+.attm-row.pend{border-color:#fcd34d;background:#fffdf5;}
+.attm-who{flex:1 1 170px;min-width:0;display:flex;flex-direction:column;gap:2px;}
+.attm-who b{font-size:15px;font-weight:900 !important;color:#111827;}
+.attm-ph{font-size:12px;font-weight:600 !important;}
+.attm-ph.g{color:#047857;}.attm-ph.a{color:#b45309;}.attm-ph.n{color:#64748b;}
+.attm-earn{font-size:13px;color:#334155;}
+.attm-earn b{font-weight:900 !important;color:#047857;}
+.attm-mid{flex:2 1 220px;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.attm-st{font-size:13.5px;border-radius:999px;padding:5px 12px;line-height:1.6;}
+.attm-st b{font-family:'JetBrains Mono',monospace;font-weight:800 !important;}
+.attm-st.g{background:#ecfdf5;color:#047857;}
+.attm-st.r{background:#fef2f2;color:#b91c1c;}
+.attm-st.a{background:#fffbeb;color:#92400e;}
+.attm-st.n{background:#f1f5f9;color:#475569;}
+.attm-tag{font-size:11.5px;border-radius:999px;padding:3px 9px;background:#f1f5f9;color:#475569;white-space:nowrap;}
+.attm-tag.g{background:#ecfdf5;color:#047857;}
+.attm-tag.r{background:#fef2f2;color:#b91c1c;}
+.attm-acts{display:flex;gap:6px;flex-wrap:wrap;}
+.attm-btn{font-family:'Cairo',sans-serif;font-size:13px;background:#fff;border:1px solid #d7deee;border-radius:11px;padding:6px 12px;min-height:34px;color:#111827;cursor:pointer;white-space:nowrap;}
+.attm-btn:hover{border-color:var(--acc);}
+.attm-btn.pri{background:#111827;border-color:#111827;color:#fff;}
+.attm-btn.dan{color:#b91c1c;border-color:#fecaca;}
+.attm-btn.on{background:#111827;border-color:#111827;color:#fff;}
+.attm-form{flex:1 1 100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f8fafc;border-radius:12px;padding:10px 12px;}
+.attm-form label{font-size:13px;color:#334155;display:flex;align-items:center;gap:8px;}
+.attm-form input{font-family:'Cairo',sans-serif;font-size:14px;border:1px solid #d7deee;border-radius:10px;padding:6px 10px;background:#fff;color:#111827;min-height:34px;}
+.attm-form input[type=text]{flex:1 1 180px;min-width:0;}
+.attm-sec{font-size:13px;font-weight:900 !important;color:#111827;margin-top:6px;}
+.attm-fine{font-size:12.5px;font-weight:600 !important;color:#64748b;line-height:1.9;}
+.attm-fine b{font-weight:900 !important;color:#111827;}
+.attm-empty{font-size:14px;color:#64748b;text-align:center;padding:26px 10px;}
+.attm-seg{display:flex;gap:6px;}
+.attm-users{display:flex;gap:8px 16px;flex-wrap:wrap;}
+.attm-user{font-size:14px;color:#111827;display:flex;align-items:center;gap:6px;cursor:pointer;}
+.attm-user i{font-style:normal;font-size:12px;color:#64748b;}
+.attm-days{display:flex;gap:3px;flex-wrap:wrap;direction:ltr;justify-content:flex-end;}
+.attm-d{font-style:normal;width:24px;height:24px;border-radius:7px;font-size:11px;line-height:24px;text-align:center;background:#f1f5f9;color:#94a3b8;font-family:'JetBrains Mono',monospace;}
+.attm-d.ok{background:#d1fae5;color:#047857;}
+.attm-d.excused{background:#fef3c7;color:#92400e;}
+.attm-d.late{background:#fecaca;color:#b91c1c;}
+.attm-d.absent{background:#b91c1c;color:#fff;}
+.attm-d.due,.attm-d.missing{background:#fff;color:#1d4ed8;box-shadow:inset 0 0 0 2px #93c5fd;}
+.attm-d.next{background:#fff;color:#cbd5e1;box-shadow:inset 0 0 0 1px #e5e9f4;}
+.attm-d.off,.attm-d.leave{background:repeating-linear-gradient(135deg,#f1f5f9 0 4px,#e2e8f0 4px 8px);color:#94a3b8;}
+
+@media(max-width:768px){
+  .att-bd{padding:10px;align-items:flex-end;}
+  .att-box{width:100%;border-radius:22px;padding:18px 16px 16px;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);}
+  .att-head h2{font-size:20px;}
+  .attm-bd{padding:8px;align-items:flex-end;}
+  .attm-box{border-radius:22px;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);}
+  .attm-head{padding:14px 14px 10px;}
+  .attm-tabs{order:3;flex:1 1 100%;margin:0;}
+  .attm-head h2{margin-inline-end:auto;}
+  .attm-body{padding:12px 14px 16px;}
+  .attm-acts{flex:1 1 100%;}
+  .attm-btn{min-height:38px;}
+}

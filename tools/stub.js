@@ -416,6 +416,22 @@
         if(window.__KPI_BOARD && typeof window.__KPI_BOARD === 'object') window.__KPI_BOARD.enabled = !!(args && args.p_on);
         return Promise.resolve({data:{ok:true, enabled: !!(args && args.p_on)}, error:null});
       }
+      // الحضور من الموبايل (v94): `__ATT_BOARD` = رد `att_board` (object أو دالة(args) · الافتراضي null = الموديول ساكت زي قبل v94) ·
+      // `__ATT_MISSING` = الدوال مش على السيرفر (PGRST202) · `__ATT_FAIL` = النت واقع · `__ATT_DELAY` = رد اللوحة بيتأخر (ms) ·
+      // `__ATT_R` = دالة(name, args) لرد باقي دوال att_* (ترجّع object أو Promise) · `__ATTC` = سجل نداءات att_* كلها
+      if(name.indexOf('att_') === 0){
+        (window.__ATTC = window.__ATTC || []).push({name:name, args: args ? JSON.parse(JSON.stringify(args)) : null});
+        if(window.__ATT_MISSING) return Promise.resolve({data:null, error:{code:'PGRST202', message:'Could not find the function public.' + name + ' in the schema cache'}});
+        if(window.__ATT_FAIL) return Promise.resolve({data:null, error:{message:'TypeError: Failed to fetch'}});
+        if(name === 'att_board'){
+          var ab = typeof window.__ATT_BOARD === 'function' ? window.__ATT_BOARD(args) : window.__ATT_BOARD;
+          var ares = {data: ab ? JSON.parse(JSON.stringify(ab)) : null, error:null};
+          if(window.__ATT_DELAY) return new Promise(function(res){ setTimeout(function(){ res(ares); }, window.__ATT_DELAY); });
+          return Promise.resolve(ares);
+        }
+        var ar = typeof window.__ATT_R === 'function' ? window.__ATT_R(name, args) : null;
+        return Promise.resolve(ar).then(function(v){ return {data: v ? JSON.parse(JSON.stringify(v)) : null, error:null}; });
+      }
       if(name === 'wa_inbox_status')   return Promise.resolve({data:{verified:false}, error:null});
       return Promise.resolve({data:null, error:null});
     },

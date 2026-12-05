@@ -22,6 +22,136 @@
     return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   }
 
+  // ───────────── v94 — الحضور من الموبايل (معاينة — كله في الذاكرة) ─────────────
+  // «شيكو» متابَع والجهاز اللي قدامك = موبايله المعتمد على نت الشركة، فورقة التسجيل بتفتح لوحدها زي ما الموظف هيشوفها.
+  // حالات تانية من اللينك: ?att=late (سجّل متأخر) · ?att=wifi (نت تاني ← «جرّب تاني») · ?att=off (السيرفر من غير الحضور)
+  var PV_ATT = null;
+  // اللينك بيتقري لحظة تحميل الملف ده — الراوتر بيشيل الـquery من العنوان بعد الدخول (`/orders?att=late` ← `/orders`)
+  var PV_ATT_Q = (String(location.search).match(/[?&]att=([a-z]+)/) || [])[1] || '';
+  function pvAttState(){
+    if(PV_ATT) return PV_ATT;
+    var q = PV_ATT_Q;
+    var UA_A = 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36';
+    var UA_W = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36';
+    var late = q === 'late';
+    PV_ATT = { q:q, enabled:true, boards:0, hh: late ? 11 : 10, mm: late ? 25 : 52,
+      users: [{ id:'pv-me', name:'شيكو', admin:true, tracked:true }, { id:'pv-ebr', name:'إبراهيم', admin:false, tracked:true },
+              { id:'pv-ash', name:'محمد أشرف', admin:false, tracked:true }, { id:'pv-abd', name:'عبدالله', admin:false, tracked:true },
+              { id:'pv-sab', name:'محمد صابر', admin:true, tracked:false }],
+      phone: { 'pv-me':'approved', 'pv-ebr':'approved', 'pv-ash':'approved', 'pv-abd':'pending', 'pv-sab':'none' },
+      office: 'approved',
+      days: { 'pv-ebr': { status:'ok', source:'phone', hm:'10:41', by:null, note:null },
+              'pv-ash': late ? { status:'ok', source:'phone', hm:'11:04', by:null, note:null } : { status:'pending', source:'phone', hm:'10:47', by:null, note:null } },
+      excuse: {}, leave: {},
+      // أيام فاتت في الشهر: متأخر / غياب / متأخر بإذن (بالترتيب من أول يوم شغل)
+      pat: { 'pv-me': { late:[], absent:[], excused:[] }, 'pv-ebr': { late:[2], absent:[], excused:[] },
+             'pv-ash': { late:[], absent:[], excused:[3] }, 'pv-abd': { late:[1,3], absent:[], excused:[] }, 'pv-sab': { late:[], absent:[], excused:[] } },
+      devices: [{ id:'pv-d1', user_id:'pv-abd', kind:'phone', status:'pending', label:'Android · Chrome', ua:UA_A, mins:6, on_net:true },
+                { id:'pv-d0', user_id:'pv-me', kind:'phone', status:'approved', label:'', ua:navigator.userAgent, mins:60*26, on_net:true },
+                { id:'pv-d2', user_id:'pv-ebr', kind:'phone', status:'approved', label:'Android · Chrome', ua:UA_A, mins:60*25, on_net:true },
+                { id:'pv-d3', user_id:'pv-ash', kind:'phone', status:'approved', label:'Android · Chrome', ua:UA_A, mins:60*25, on_net:true },
+                { id:'pv-d4', user_id:'pv-sab', kind:'office', status:'approved', label:'Windows · Chrome', ua:UA_W, mins:60*27, on_net:true, seen:2 }] };
+    return PV_ATT;
+  }
+  function pvAtt(name, a){
+    var S = pvAttState(), p2 = function(n){ return String(n).padStart(2, '0'); };
+    var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate(), S.hh, S.mm, 0);
+    var ymdOf = function(d){ return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+    var today = ymdOf(t), hmNow = p2(S.hh) + ':' + p2(S.mm), agoIso = function(mins){ return new Date(t.getTime() - mins * 60000).toISOString(); };
+    var nameOf = function(id){ var u = S.users.filter(function(x){ return x.id === id; })[0]; return u ? u.name : 'موظف'; };
+    var lateOf = function(hm){ var m = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5)) - 660; return m > 10 ? m : 0; };
+    var todaySt = function(id){
+      var d = S.days[id];
+      if(S.leave[id]) return 'leave';
+      if(!d) return (S.hh * 60 + S.mm) > 670 ? 'missing' : 'due';
+      return lateOf(d.hm) ? (S.excuse[id] ? 'excused' : 'late') : 'ok';
+    };
+    var month = function(id, prev){
+      var m0 = new Date(t.getFullYear(), t.getMonth() - (prev ? 1 : 0), 1), last = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate();
+      var td = prev ? last + 1 : t.getDate(), pat = S.pat[id] || { late:[], absent:[], excused:[] }, days = [], k = 0, cnt = { ok:0, late:0, absent:0, excused:0 };
+      for(var d = 1; d <= last; d++){
+        var st, hm = null, dow = new Date(m0.getFullYear(), m0.getMonth(), d).getDay();
+        if(dow === 5) st = 'off';
+        else if(d > td) st = 'next';
+        else if(d === td){ st = todaySt(id); hm = S.days[id] ? S.days[id].hm : null; }
+        else { k++; st = pat.late.indexOf(k) >= 0 ? 'late' : pat.absent.indexOf(k) >= 0 ? 'absent' : pat.excused.indexOf(k) >= 0 ? 'excused' : 'ok';
+               hm = st === 'ok' ? '10:5' + (d % 10) : st === 'absent' ? null : '11:2' + (d % 10); }
+        if(cnt[st] !== undefined) cnt[st]++;
+        days.push({ d:d, st:st, hm:hm });
+      }
+      var earned = 0, blocks = [[1,7],[8,14],[15,21],[22,last]].map(function(b, i){
+        var seg = days.filter(function(x){ return x.d >= b[0] && x.d <= b[1]; }), bad = seg.filter(function(x){ return x.st === 'late' || x.st === 'absent'; })[0];
+        var good = seg.filter(function(x){ return x.st === 'ok' || x.st === 'excused'; }).length;
+        var st = bad ? 'lost' : b[1] < td ? (good ? 'ok' : 'na') : b[0] > td ? 'next' : 'now';
+        if(st === 'ok') earned += 125;
+        return { n:i + 1, from: ymdOf(new Date(m0.getFullYear(), m0.getMonth(), b[0])), to: ymdOf(new Date(m0.getFullYear(), m0.getMonth(), b[1])), st:st,
+                 bad_day: bad ? ymdOf(new Date(m0.getFullYear(), m0.getMonth(), bad.d)) : null, bad_st: bad ? bad.st : null };
+      });
+      return { start: ymdOf(m0), since: ymdOf(m0), blocks:blocks, lates:cnt.late, absences:cnt.absent, on_time:cnt.ok, excused:cnt.excused,
+               excuses_used: cnt.excused, earned:earned, week_bonus:125, free_lates:3, excuse_max:2, today: prev ? null : todaySt(id), days:days };
+    };
+    var pendN = function(){ return { devices: S.devices.filter(function(x){ return x.status === 'pending'; }).length,
+                                     days: Object.keys(S.days).filter(function(k){ return S.days[k].status === 'pending'; }).length }; };
+    if(name === 'att_board'){
+      if(S.q === 'off') return null;
+      S.boards++;
+      var md = S.days['pv-me'], me = S.users[0];
+      return { ok:true, enabled:S.enabled, configured:true, is_admin:true, tracked:me.tracked, name:'شيكو', now:t.toISOString(), today:today,
+               work:{ start:'11:00', grace:10, open:'06:00' }, approver:'محمد صابر', phone:S.phone['pv-me'], office:S.office,
+               net: (S.q === 'wifi' && S.boards < 2) ? 'other' : 'office', off:false,
+               day: md ? { status:md.status, source:md.source, at:t.toISOString(), hm:md.hm, late_min:lateOf(md.hm), on_time:!lateOf(md.hm) } : null,
+               month: me.tracked ? month('pv-me', false) : undefined, pend: pendN() };
+    }
+    if(name === 'att_checkin'){
+      if(S.days['pv-me']) return { ok:true, already:true, status:S.days['pv-me'].status, hm:S.days['pv-me'].hm };
+      S.days['pv-me'] = { status:'ok', source:'phone', hm:hmNow, by:null, note:null };
+      return { ok:true, status:'ok', hm:hmNow, late_min:lateOf(hmNow), on_time:!lateOf(hmNow) };
+    }
+    if(name === 'att_beacon') return { ok:true };
+    if(name === 'att_device_request'){
+      if(a.p_kind === 'office') S.office = 'approved'; else S.phone['pv-me'] = 'approved';
+      return { ok:true, status:'approved' };
+    }
+    if(name === 'att_device_decide'){
+      var dv = S.devices.filter(function(x){ return x.id === a.p_id; })[0];
+      if(!dv) return { ok:false, error:'not_found' };
+      if(a.p_action === 'approve'){ dv.status = 'approved'; if(dv.kind === 'phone') S.phone[dv.user_id] = 'approved'; }
+      else { S.devices = S.devices.filter(function(x){ return x !== dv; }); if(dv.kind === 'phone') S.phone[dv.user_id] = 'none'; else if(dv.user_id === 'pv-me') S.office = 'none'; }
+      return { ok:true, status: a.p_action === 'approve' ? 'approved' : 'revoked' };
+    }
+    if(name === 'att_day_set'){
+      var u = a.p_user, act = a.p_action;
+      if(act === 'manual'){
+        if(!/^\d\d:\d\d$/.test(String(a.p_time || ''))) return { ok:false, error:'bad_time' };
+        S.days[u] = { status:'manual', source:'manual', hm:a.p_time, by:'شيكو', note:a.p_note || null };
+      } else if(act === 'confirm'){ if(!S.days[u]) return { ok:false, error:'no_row' }; S.days[u].status = 'ok'; }
+      else if(act === 'reject'){ if(!S.days[u]) return { ok:false, error:'no_row' }; delete S.days[u]; }
+      else if(act === 'excuse'){ if(((S.pat[u] || {}).excused || []).length >= 2) return { ok:false, error:'excuse_limit', max:2 }; S.excuse[u] = true; }
+      else if(act === 'unexcuse') delete S.excuse[u];
+      else if(act === 'leave') S.leave[u] = true;
+      else if(act === 'unleave') delete S.leave[u];
+      return { ok:true };
+    }
+    if(name === 'att_config_set'){
+      if(a.p_key === 'enabled') S.enabled = !!a.p_on;
+      else S.users.forEach(function(x){ if(x.id === a.p_user) x.tracked = !!a.p_on; });
+      return { ok:true };
+    }
+    if(name === 'att_manage'){
+      var prev = Number(a.p_month) === 1;
+      return { ok:true, enabled:S.enabled, started_on: ymdOf(new Date(t.getFullYear(), t.getMonth(), 1)), month: ymdOf(new Date(t.getFullYear(), t.getMonth() - (prev ? 1 : 0), 1)),
+        week_bonus:125, excuse_max:2, free_lates:3, today:today, now:t.toISOString(), work:{ start:'11:00', grace:10 },
+        net: { fresh: S.office === 'approved' || S.devices.some(function(x){ return x.kind === 'office'; }), mine:true, last: agoIso(2), ips_today:1, ip:'41.33.10.5', src:'cf-connecting-ip' },
+        users: S.users.map(function(x){ return { id:x.id, name:x.name, admin:x.admin, tracked:x.tracked }; }),
+        rows: S.users.filter(function(x){ return x.tracked; }).map(function(x){
+          return { id:x.id, name:x.name, phone:S.phone[x.id] || 'none', day: prev ? null : (S.days[x.id] || null), excuse: !!S.excuse[x.id], leave: !!S.leave[x.id], month: month(x.id, prev) }; }),
+        pending: Object.keys(S.days).filter(function(k){ return S.days[k].status === 'pending'; }).map(function(k){ return { user_id:k, name:nameOf(k), day:today, hm:S.days[k].hm, seen:false }; }),
+        devices: S.devices.map(function(x){ return { id:x.id, user_id:x.user_id, name:nameOf(x.user_id), kind:x.kind, status:x.status, label:x.label, ua:x.ua,
+                                                     at: agoIso(x.mins), seen: x.seen ? agoIso(x.seen) : null, on_net:x.on_net }; }) };
+    }
+    return null;
+  }
+
   var NAMES = ['منى عبد الرحمن','سارة إبراهيم','هدى مصطفى','نورهان سيد','ياسمين فتحي',
                'أميرة كمال','دعاء حسن','مروة السيد','رانيا عادل','شيماء محمود',
                'إنجي طارق','فاطمة الزهراء','نجلاء عصام','ملك أشرف','جيهان رمزي'];
@@ -1212,6 +1342,8 @@
         if(args.p_cancel_reason) xo.cancel_reason = args.p_cancel_reason;
         return Promise.resolve({ data: xl, error:null });
       }
+      // v94 — الحضور: كله من `pvAtt` (فوق) — في الذاكرة
+      if(name && name.indexOf('att_') === 0) return Promise.resolve({ data: pvAtt(name, args || {}), error:null });
       // v93 — شاشة الصبح: نفس شكل `kpi_board` بأرقام قريبة من الحقيقية (5 ديسمبر). الشاشة مفتوحة للفريق في المعاينة
       // عشان النافذة تفتح لوحدها، وزرار «اقفلها/افتحها» بيغيّر في الذاكرة.
       if(name === 'kpi_board'){

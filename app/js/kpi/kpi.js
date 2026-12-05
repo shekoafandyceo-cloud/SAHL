@@ -20,6 +20,7 @@ import { swallow } from '../core/log.js';
 import { showModal } from '../core/modal.js';
 import { currentUser } from '../auth/auth.js';
 import { tourActive } from '../tour/tour.js';
+import { attRefresh, attBind, attHolds, attAct, attKpiLine, attKpiCard, attKpiAdmin, attKpiFoot, initAtt } from '../att/att.js';
 
 export var KPI_TTL_MS = 10 * 60 * 1000;      // عمر الكاش
 export var KPI_OPEN_STALE_MS = 2 * 60 * 1000; // فتح النافذة بكاش أقدم من كده = جلب في الخلفية
@@ -336,7 +337,11 @@ function footHtml(d){
   if (d.is_admin) {
     h += '<div class="kpi-admin" id="kpi-admin"><span>' + (d.enabled ? '✅ الفريق شايف الشاشة دي.' : '🔒 الشاشة دي مقفولة للفريق — انت بس اللي شايفها.') + '</span>'
       + '<button type="button" class="kpi-toggle" id="kpi-toggle" data-on="' + (d.enabled ? '0' : '1') + '">' + (d.enabled ? 'اقفلها' : 'افتحها للفريق') + '</button>'
+      + attKpiAdmin()            // «👥 الحضور» (v94)
       + (kpi.err ? '<span class="kpi-err">' + esc(kpi.err) + '</span>' : '') + '</div>';
+  } else {
+    var af = attKpiFoot();       // موظف على كمبيوتر: اعتماد الجهاز كجهاز شركة (v94)
+    if (af) h += '<div class="kpi-admin">' + af + '</div>';
   }
   h += '<span class="kpi-upd" id="kpi-upd">' + esc(updText(d)) + '</span>'
     + '<button type="button" class="kpi-go" id="kpi-go">يلا نبدأ</button></div>';
@@ -347,10 +352,12 @@ function boxHtml(d){
   var personal = '', mon = kpiMonthName(d.reply && d.reply.start ? d.reply.start : (d.today || ''));
   if (d.reply) personal += replyCardHtml(d.reply, mon);
   if (d.rescue) personal += rescueCardHtml(d.rescue, kpiDay(d.today));
+  personal += attKpiCard();      // كارت «المواعيد» (v94) — فاضي لو الحضور مش متفعّل على الموظف
   var h = '<div class="kpi-scroll" id="kpi-scroll"><div class="kpi-head"><div><h2 id="kpi-title">' + esc(greetHtml(d)) + '</h2>'
     + '<p class="kpi-sub">' + (d.is_admin ? 'ده موقف الفريق وأرقام الموظفين النهارده.' : 'ده موقف الفريق وموقفك انت النهارده.') + '</p></div>'
     + '<div class="kpi-tags">' + (d.trial ? '<span class="kpi-tag blue" title="الأرقام للمتابعة بس — لسه مفيش صرف ولا خصم">شهر تجربة</span>' : '')
     + '<button type="button" class="kpi-x" id="kpi-x" aria-label="قفل">✕</button></div></div>'
+    + attKpiLine()               // «حضورك اتسجل 10:52، في الميعاد» (v94)
     + '<div class="kpi-cols' + (personal ? '' : ' one') + '">'
     + '<div class="kpi-col"><div class="kpi-h">الفريق كله</div>' + teamCardHtml(d.team, kpiDay(d.today)) + '</div>'
     + (personal ? '<div class="kpi-col"><div class="kpi-h">' + (d.is_admin ? 'أرقام الموظفين' : 'أرقامك انت') + '</div>' + personal + '</div>' : '')
@@ -398,12 +405,15 @@ function build(){
     if (!b) return;
     if (b.id === 'kpi-go' || b.id === 'kpi-x') kpiClose();
     else if (b.id === 'kpi-toggle') toggleAsk(b.getAttribute('data-on') === '1');
+    else if (b.getAttribute('data-att')) attAct(b.getAttribute('data-att'));
   });
   // Esc بيقفل النافذة دي بس (capture على window — زي نافذة سبب الإلغاء). مودال التأكيد فوقها بيتقفل بزراره.
   window.addEventListener('keydown', function(e){
     if (e.key !== 'Escape' || !isOpen()) return;
     var cm = $id('cmodal-backdrop');
     if (cm && cm.style.display !== 'none' && cm.style.display !== '') return;
+    // ورقة الحضور / نافذة الأدمن فوقها: Esc بتاعهم هما (الهاندلر ده متسجّل قبلهم على نفس الـwindow فبيشتغل الأول)
+    if (document.querySelector('.att-bd.open, .attm-bd.open')) return;
     e.stopPropagation(); kpiClose();
   }, true);
 }
@@ -470,7 +480,7 @@ function tourUp(){
 // وقت تحميل الصفحة مفيش نافذة ولا ضغطة (والدخول بحساب بيصفّر `keyAt`) فالفتح بيبقى فوري زي ما هو.
 function userBusy(){
   try {
-    if (document.querySelector('.ovl.open, .jt-bd.open, .rcv-bd, .wh-unk-bd')) return true;   // `.rcv-bd`/`.wh-unk-bd` بيتشالوا من الـDOM لما يتقفلوا
+    if (document.querySelector('.ovl.open, .jt-bd.open, .rcv-bd, .wh-unk-bd, .att-bd.open, .attm-bd.open')) return true;   // `.rcv-bd`/`.wh-unk-bd` بيتشالوا من الـDOM لما يتقفلوا
     var cm = $id('cmodal-backdrop');
     if (cm && cm.style.display && cm.style.display !== 'none') return true;
   } catch (e) { swallow('kpi/busy', e); }
@@ -484,7 +494,8 @@ function maybeAuto(){
   // بعد نص الليل ولسه مش صبح (المالك شغّال بالليل · جهاز سايبينه مفتوح) = ماتفتحش — `rollCheck` بيفتحها بعد 6
   var c = kpiCairo(nowMs());
   if (c && c.hour < KPI_MORNING_HOUR) { kpi.pending = false; return; }
-  if (document.hidden || userBusy()) { kpi.pending = true; return; }
+  // ورقة تسجيل الحضور (v94) ليها الأولوية: لسه بتتقري أو مفتوحة = نستنى — وهي بتنادي `kick` لما تخلص
+  if (document.hidden || userBusy() || attHolds()) { kpi.pending = true; return; }
   kpi.pending = false;
   kpiOpen(true);
 }
@@ -557,6 +568,7 @@ export function kpiRefresh(force){
     kpi = { uid: currentUser.id, data: null, at: 0, off: false, gen: kpi.gen + 1, flight: false, pending: false, busy: false, err: '', day: '', rollAt: 0, keyAt: 0 };
     renderChip(); kpiClose();
   }
+  attRefresh(!!force);           // الحضور (v94) — نداء لوحده بكاشه، ومش مربوط بإن `kpi_board` موجودة
   if (kpi.off) return;
   if (!force && kpi.data && Date.now() - kpi.at < KPI_TTL_MS) { renderChip(); maybeAuto(); return; }
   if (kpi.flight) return;
@@ -585,6 +597,13 @@ export function kpiRefresh(force){
 }
 
 export function initKpi(){
+  attBind({
+    rerender: function(){ if (isOpen()) render(); },
+    openKpi: function(){ kpiOpen(true); },
+    kick: function(){ if (kpi.pending) maybeAuto(); },
+    busy: userBusy
+  });
+  initAtt();
   // التاب كانت في الخلفية وقت التحميل = النافذة بتستنى لحد ما تبان
   document.addEventListener('visibilitychange', function(){
     if (document.hidden) return;
