@@ -26,6 +26,7 @@ import { all, allLoaded, cur, fil, ordersPeriod, ordersSetAll, ordersSetAllLoade
 import { parseStatusLog, renderTable, updateBulkBar, updateUnprintedBtn } from './table.js';
 import { initShipTicker } from './ship.js';
 import { initJtHealth } from './jt-health.js';
+import { kpiRefresh } from '../kpi/kpi.js';
 import { initOrderForm } from './order-form.js';
 import { jtRefreshNavBadge, jxNoteOrderChange } from '../exceptions/exceptions.js';
 import { whRefreshNavBadge } from '../warehouse/warehouse.js';
@@ -222,6 +223,7 @@ export function loadAll(){
   whRefreshNavBadge();       // عدّاد «سكانر المخزن» (اسحب من «جاهز للشحن» · رجع ومااتضربش — والأدمن: خرج من غير سكان)
   loadWalletState();         // للجميع (أدمن + موظف) — للقفل عند نفاد الرصيد
   try{ tourMaybeAutoStart(); }catch(e){ swallow('loadAll/tourMaybeAutoStart', e); }
+  kpiRefresh(false);         // شاشة الصبح + زرار «نسبة التسليم» (v93) — نداء واحد بكاش 10 دقايق · بعد كارت الجولة عن قصد
 }
 
 // الاتصال وقع قبل كده في الجلسة دي؟ — بيحدّد إن رجوعه يستاهل جلب تعويضي

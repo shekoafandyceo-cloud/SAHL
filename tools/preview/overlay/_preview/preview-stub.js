@@ -1212,6 +1212,32 @@
         if(args.p_cancel_reason) xo.cancel_reason = args.p_cancel_reason;
         return Promise.resolve({ data: xl, error:null });
       }
+      // v93 — شاشة الصبح: نفس شكل `kpi_board` بأرقام قريبة من الحقيقية (5 ديسمبر). الشاشة مفتوحة للفريق في المعاينة
+      // عشان النافذة تفتح لوحدها، وزرار «اقفلها/افتحها» بيغيّر في الذاكرة.
+      if(name === 'kpi_board'){
+        // الساعة 9 الصبح بتاعة النهارده دايماً: النافذة مابتفتحش لوحدها قبل 6 الصبح (`KPI_MORNING_HOUR`) والمالك بيفتح المعاينة بالليل
+        var kn = new Date(); kn = new Date(kn.getFullYear(), kn.getMonth(), kn.getDate(), 9, 0, 0);
+        var kday = kn.getDate();
+        var kymd = function(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+        var km0 = new Date(kn.getFullYear(), kn.getMonth(), 1), kp0 = new Date(kn.getFullYear(), kn.getMonth() - 1, 1);
+        if(window.__PV_KPI_ON === undefined) window.__PV_KPI_ON = true;
+        return Promise.resolve({ data: { ok:true, enabled: window.__PV_KPI_ON, configured:true, trial:true, is_admin:true, name:'شيكو',
+          now: kn.toISOString(), today: kymd(kn),
+          team: { cur: { start: kymd(km0), delivered: Math.max(Math.round(27.5 * kday - 55), 0), returned: Math.max(Math.round(9.5 * kday - 36), 0), open: 31 },
+                  prev: { start: kymd(kp0), delivered: 831, returned: 275, open: 5 },
+                  yday: { delivered: 28, returned: 23 },
+                  tiers: [{rate:78, amount:500}, {rate:80, amount:1000}, {rate:85, amount:2000}] },
+          reply: { start: kymd(km0), n:185, hit:102, late:55, none:28, x_admin:47, x_bot:0, x_closing:21, today:{n:0, hit:0}, yday:{n:31, hit:20},
+                   tiers: [{rate:75, amount:300}, {rate:85, amount:600}, {rate:95, amount:1000}], split:2, mine:false,
+                   team: ['إبراهيم', 'محمد أشرف'], window: {from:'11:00', to:'19:00'} },
+          rescue: { cur: { start: kymd(km0), ships:89, delivered:25, returned:31, open:33 }, prev: { start: kymd(kp0), ships:479, delivered:194, returned:285, open:0 },
+                    handle: { in_shift:57, in_1h:49, off_due:43, off_ok:41, min:90 },
+                    tiers: [{rate:43, amount:300}, {rate:46, amount:600}, {rate:50, amount:1000}], mine:false, team: ['محمد أشرف'] } }, error:null });
+      }
+      if(name === 'kpi_set_enabled'){
+        window.__PV_KPI_ON = !!(args && args.p_on);
+        return Promise.resolve({ data: { ok:true, enabled: window.__PV_KPI_ON }, error:null });
+      }
       if(name === 'cancel_report'){
         var cd = new Date(); cd.setHours(12, 0, 0, 0);
         var sat = new Date(cd.getTime() - ((cd.getDay() + 1) % 7) * 86400000);

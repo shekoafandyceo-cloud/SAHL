@@ -30,6 +30,7 @@ import './orders/table.js';
 import { fetchProfileAndEnter, initLoginForm, initSignupForm } from './auth/auth.js';
 
 import { initTourResize, tourActive, tourFinish, tourNext, tourPrev, tourStart } from './tour/tour.js';
+import { initKpi } from './kpi/kpi.js';
 
 import { initFinanceAndIssues, loadFinance } from './finance/finance.js';
 
@@ -515,6 +516,7 @@ initSideCollapse();
 initDarkMode();
 initReadyCard();
 initTourResize();
+initKpi();          // شاشة الصبح (v93): النافذة بتستنى التاب تبان · تاب تانية عرضتها = دي لأ
 initLoginForm();
 initSignupForm();
 initRefreshAndSearch();

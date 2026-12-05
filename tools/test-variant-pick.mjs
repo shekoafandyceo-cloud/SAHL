@@ -57,6 +57,7 @@ const PRE = `
   window.__SAVES = []; window.__HINTS = [];
   window.__HINT_MAP = { '4 أدوار مدور': ${JSON.stringify(K('4 دور'))}, '5 أدوار مربع': ${JSON.stringify(K('5 دور مربع'))} };
   window.__RPC_HOOK = function(name, args){
+    args = args || {};   // (v93) فيه نداءات من غير باراميترات (kpi_board) — الهوك كان بيرمي عليها
     var o = (window.__ORDERS || []).filter(function(x){ return x.id === args.p_order_id; })[0];
     var first = function(s){ return String(s || '').split('\\n')[0].replace(/^\\+\\s*/, '').replace(/\\s*\\(عدد\\s*\\d+\\)\\s*$/, '').trim(); };
     if(name === 'order_variant_hint'){

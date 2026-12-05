@@ -401,6 +401,21 @@
         if(window.__CANCEL_REPORT_MISSING) return Promise.resolve({data:null, error:{code:'PGRST202', message:'Could not find the function public.cancel_report(p_weeks) in the schema cache'}});
         return Promise.resolve({data: window.__CANCEL_REPORT || null, error:null});
       }
+      // شاشة الصبح (v93): `__KPI_BOARD` = رد `kpi_board` (object أو دالة بترجّعه · الافتراضي null = ولا عنصر بيبان زي قبل v93) ·
+      // `__KPI_MISSING` = الدالة مش على السيرفر (PGRST202) · `__KPI_FAIL` = النت واقع · `__KPI_DELAY` = الرد بيتأخر (ms) · `__KPI_SET_FAIL` = الحفظ بيترفض
+      if(name === 'kpi_board'){
+        if(window.__KPI_MISSING) return Promise.resolve({data:null, error:{code:'PGRST202', message:'Could not find the function public.kpi_board without parameters in the schema cache'}});
+        if(window.__KPI_FAIL) return Promise.resolve({data:null, error:{message:'TypeError: Failed to fetch'}});   // النت واقع (مش «الدالة مش موجودة»)
+        var kb = typeof window.__KPI_BOARD === 'function' ? window.__KPI_BOARD() : window.__KPI_BOARD;
+        var kres = {data: kb ? JSON.parse(JSON.stringify(kb)) : null, error:null};
+        if(window.__KPI_DELAY) return new Promise(function(res){ setTimeout(function(){ res(kres); }, window.__KPI_DELAY); });
+        return Promise.resolve(kres);
+      }
+      if(name === 'kpi_set_enabled'){
+        if(window.__KPI_SET_FAIL) return Promise.resolve({data:{ok:false, error:'admin_only'}, error:null});
+        if(window.__KPI_BOARD && typeof window.__KPI_BOARD === 'object') window.__KPI_BOARD.enabled = !!(args && args.p_on);
+        return Promise.resolve({data:{ok:true, enabled: !!(args && args.p_on)}, error:null});
+      }
       if(name === 'wa_inbox_status')   return Promise.resolve({data:{verified:false}, error:null});
       return Promise.resolve({data:null, error:null});
     },

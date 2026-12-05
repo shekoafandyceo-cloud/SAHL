@@ -330,3 +330,29 @@ html.dark .prod-var{background:#131b2d;border-color:var(--brd);color:var(--txt);
 html.dark .prod-var.need{background:#3a2a0a;border-color:#b45309;color:#fde68a;}
 /* (v92) زرار «📥 استلام بضاعة» — لونه ثابت في الليلي (قاعدة .rbtn الليلي كانت بترمّده) */
 html.dark .rbtn.stock-receive-btn,html.dark .rbtn.stock-receive-btn:hover{background:#2563eb;border-color:#2563eb;color:#fff;}
+
+/* ── v93 (5 ديسمبر 2026): شاشة الصبح — js/kpi/kpi.js · css/16-kpi.css ── */
+html.dark .kpi-chip{background:rgba(255,159,28,.10);border-color:rgba(255,159,28,.45);color:var(--txt);}
+html.dark .kpi-chip svg,html.dark .kpi-chip b{color:#fbbf24;}
+html.dark .kpi-chip.off{background:#1a2233;border-color:var(--brd);}
+html.dark .kpi-chip.off b{color:var(--muted);}
+html.dark .kpi-box{background:#131a2a;color:var(--txt);box-shadow:0 30px 80px rgba(0,0,0,.6);}
+html.dark .kpi-head h2,html.dark .kpi-h,html.dark .kpi-big,html.dark .kpi-line,html.dark .kpi-tier-a{color:var(--txt);}
+html.dark .kpi-sub,html.dark .kpi-card-t,html.dark .kpi-card-s,html.dark .kpi-tier-r,html.dark .kpi-note,html.dark .kpi-admin,html.dark .kpi-yday .t{color:#aab6cc;}
+html.dark .kpi-fine,html.dark .kpi-upd{color:#8292ad;}
+html.dark .kpi-card,html.dark .kpi-tier{background:#182135;border-color:#2a3550;}
+html.dark .kpi-x,html.dark .kpi-toggle{background:#1a2233;border-color:#2a3550;color:var(--txt);}
+html.dark .kpi-bar{background:#26314a;}
+html.dark .kpi-tick{background:#cbd5e1;}
+html.dark .kpi-tick.on{background:#34d399;}
+html.dark .kpi-ticks span{color:#aab6cc;}
+html.dark .kpi-tag.blue,html.dark .kpi-trial{background:rgba(59,130,246,.16);color:#93c5fd;}
+html.dark .kpi-tag.gray{background:#26314a;color:#cbd5e1;}
+html.dark .kpi-tier.on,html.dark .kpi-stats .g,html.dark .kpi-cond.ok{background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.4);color:#6ee7b7;}
+html.dark .kpi-tier.on .kpi-tier-r,html.dark .kpi-tier.on .kpi-tier-a{color:#6ee7b7;}
+html.dark .kpi-stats .r,html.dark .kpi-cond.bad{background:rgba(239,68,68,.14);color:#fca5a5;}
+html.dark .kpi-stats .b{background:rgba(59,130,246,.16);color:#93c5fd;}
+html.dark .kpi-yday{background:#182135;}
+html.dark .kpi-yday .g{color:#6ee7b7;}html.dark .kpi-yday .r{color:#fca5a5;}
+html.dark .kpi-err{color:#fca5a5;}
+html.dark .kpi-foot{border-top-color:#2a3550;}

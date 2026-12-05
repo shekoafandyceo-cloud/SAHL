@@ -28,6 +28,7 @@ import { toast } from '../core/toast.js';
 import { veilDone } from '../core/veil.js';
 import { playScanTone, scanSoundOn, setScanSound, unlockAudio } from '../core/alert-sound.js';
 import { whSoundCritical, whSoundSlot } from './scan-sound.js';
+import { kpiClose } from '../kpi/kpi.js';
 import { whClipFor, whLoadSounds, whSound, whSoundsInit, whSoundsRender } from './wh-sounds.js';
 import { whUnknownCloseIfOther, whUnknownOpen } from './wh-unknown.js';
 import { receiveIsOpen, receiveOpen } from '../stock/receive.js';
@@ -628,6 +629,9 @@ export function whResolveInput(buf, txt, scanned){
 export function whSubmit(buf, txt, scanned){
   var d = whResolveInput(buf, txt, scanned);
   if(d.type === 'none') return;
+  // (v93) شاشة الصبح مفتوحة فوق الصفحة والموظف ضرب طرد: السكان بيتسجّل عادي (مفيش سكان بيضيع) والشاشة
+  // بتتقفل — من غيره كارت النتيجة («⛔ ملغي» · «محتاج قرار») كان بيفضل مستخبي وراها والموظف يكمّل ضرب.
+  kpiClose();
   if(d.type === 'lookup'){ whLookup(d.q); return; }
   var now = Date.now();
   if(d.code === whLastCode && now - whLastAt < WH_DEDUPE_MS){ return; }   // قراية مزدوجة من السكانر
