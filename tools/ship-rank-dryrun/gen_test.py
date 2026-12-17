@@ -17,8 +17,8 @@ def slim(s):
     return '\n'.join(out)
 def load(name):
     return slim(io.open(os.path.join(MIG, name), encoding='utf-8').read())
-m1 = load('20261217130000_ship_rank_backoff_rate_only.sql')
-m2 = load('20261217131000_ship_rank_repair_dec16.sql')
+m1 = load('20261217124727_ship_rank_backoff_rate_only.sql')
+m2 = load('20261217124759_ship_rank_repair_dec16.sql')
 LIVE = len(sys.argv) > 1 and sys.argv[1] == 'live'
 body = io.open(os.path.join(HERE, 'test-body.sql'), encoding='utf-8').read()
 # `--@local` … `--@end` = فحوص محلية بس (دوال نقية · الحارس · خط زمني صناعي) — `live` بيشيلهم عشان حجم النص اللي بيتلزق في execute_sql

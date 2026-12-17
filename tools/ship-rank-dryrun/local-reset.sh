@@ -13,7 +13,7 @@ run supabase/migrations/20261010100000_ship_rank_pull.sql
 run supabase/migrations/20261010120000_ship_rank_review_fixes.sql
 run tools/ship-rank-dryrun/local-seed.sql
 if [ "${1:-}" = "applied" ]; then
-  run supabase/migrations/20261217130000_ship_rank_backoff_rate_only.sql
-  run supabase/migrations/20261217131000_ship_rank_repair_dec16.sql
+  run supabase/migrations/20261217124727_ship_rank_backoff_rate_only.sql
+  run supabase/migrations/20261217124759_ship_rank_repair_dec16.sql
 fi
 psql -d "$DB" -Atc "select 'orders=' || count(*) || ' waiting=' || count(*) filter (where ship_rank_at is null) || ' repaired=' || count(*) filter (where ship_rank_raw ? 'repaired') from orders"
