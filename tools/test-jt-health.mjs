@@ -208,6 +208,43 @@ const H_RATE = Object.assign({}, H_FRESH, { rank_enabled: true, rank_stale: 4, r
   await p.close();
 }
 
+console.log('── (4ب) السحب واقف **بقصد**: backoff / متوقف يدوي / سقف اليوم (17 ديسمبر — app.ship_rank_gate)');
+{
+  // سيرفر قديم (من غير rank_gate/rank_cron_active) = الجملة القديمة بالحرف — مفيش وعد بمحاولة
+  let p = await openApp({ health: H_RATE });
+  let s = await banner(p);
+  ok(s && !/هيتجرّب|متوقف يدوي|سقف نداءات/.test(s.text), '29ب) سيرفر قديم = السطر القديم من غير أي إضافة');
+  await p.close();
+
+  const H_BACK = Object.assign({}, H_RATE, { rank_last_error: 'rate_limited', rank_gate: 'backoff', rank_next_try: '2026-12-17T18:01:02+00:00', rank_fails: 321, rank_cron_active: true });
+  p = await openApp({ health: H_BACK });
+  s = await banner(p);
+  ok(s && /rate_limited/.test(s.text) && /شركة الشحن رافضة الطلبات مؤقتاً/.test(s.text) && /هيتجرّب تاني لوحده \S+/.test(s.text) && !/بوسطة/.test(s.text),
+    '29ج) 🔴 شركة الشحن رافضة (rate_limited) = «رافضة الطلبات مؤقتاً — هيتجرّب تاني لوحده <الميعاد>» — ' + (s && s.text.slice(-120)));
+  await p.close();
+
+  p = await openApp({ health: Object.assign({}, H_BACK, { rank_last_error: 'bad_row' }) });
+  s = await banner(p);
+  ok(s && /هيتجرّب تاني لوحده/.test(s.text) && !/رافضة الطلبات/.test(s.text), '29د) خطأ تاني (bad_row) في backoff = «هيتجرّب تاني لوحده» من غير «رافضة»');
+  await p.close();
+
+  p = await openApp({ health: Object.assign({}, H_BACK, { rank_cron_active: false }) });
+  s = await banner(p);
+  ok(s && /السحب متوقف يدوي/.test(s.text) && !/هيتجرّب/.test(s.text), '29هـ) الـcron متوقف يدوي = «متوقف يدوي — اطلب من Claude» ومفيش وعد بمحاولة');
+  await p.close();
+
+  p = await openApp({ health: Object.assign({}, H_BACK, { rank_gate: 'day_cap', rank_last_error: null }) });
+  s = await banner(p);
+  ok(s && /سقف نداءات اليوم/.test(s.text) && /هيكمّل لوحده/.test(s.text), '29و) سقف اليوم = «وصلنا سقف نداءات اليوم — هيكمّل لوحده»');
+  await p.close();
+
+  // معايرة: من غير rankWhy → 29ج لازم يقع
+  p = await openApp({ health: H_BACK, patchHealth: x => x.replace(" + rankWhy(h));", ");") });
+  s = await banner(p);
+  ok(s && !/هيتجرّب/.test(s.text), 'معايرة ك: من غير rankWhy = مفيش «هيتجرّب تاني» — فحص 29ج بيمسكها');
+  await p.close();
+}
+
 console.log('── (5) رسايل «المندوب في الطريق» (11 أكتوبر)');
 const OFD = (o) => Object.assign({}, H_FRESH, { ofd: Object.assign({ mode: 'on', stale: 0, overdue: 0, unparsed_24h: 0, cap_hit: false, max_per_day: 150 }, o) });
 {

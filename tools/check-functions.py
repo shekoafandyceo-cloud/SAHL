@@ -380,9 +380,26 @@ CONTRACTS = [
      and not any(w in s for w in ("customer_name", "address", "total_cost", "product_name"))),
     ("ship-rank-sync", u"شكل رد غريب = وقف قبل الكتابة (unmatched_rows · all_unknown_streak · empty_response)",
      lambda s: '"unmatched_rows"' in s and '"all_unknown_streak"' in s and '"empty_response"' in s
-     and s.index("unknownStreak(phones.length)") < s.index('admin.rpc("ship_rank_apply_v1"')),
+     and s.index("unknownStreak(phones.length)") < s.index('admin.rpc("ship_rank_apply_v2"')),
     ("ship-rank-sync", u"bad_row/apply_error في التطبيق = التشغيل ok=false (البانر يبان)",
      lambda s: '(tally.bad_row ? "bad_row" : null)' in s and '(tally.apply_error ? "apply_error" : null)' in s),
+    # ── v5 (17 ديسمبر — بوسطة غيّرت الرد ثم 429 والـcron خبط 320 مرة) ──
+    ("ship-rank-sync", u"v5: التطبيق = ship_rank_apply_v2 (rate_only + حارس التوزيع) — مش v1 · والحارس بيتقفل بـforce اليدوي بس",
+     lambda s: 'admin.rpc("ship_rank_apply_v2", { p_items: items, p_guard: !force })' in s
+     and 'admin.rpc("ship_rank_apply_v1"' not in s and 'const force = body?.force === true;' in s),
+    ("ship-rank-sync", u"v5: حارس التوزيع وقّف (stop) = التشغيل ok=false **قبل** ما العدّ يتجمع (مفيش نجاح كاذب)",
+     lambda s: "if (applied?.stop) {" in s and "break outer;" in s
+     and s.index("if (applied?.stop) {") < s.index("const t = (applied?.tally || {})")),
+    ("ship-rank-sync", u"v5: 429 = Retry-After ورسالتهم بيتسجّلوا في detail (الرد مابيترميش) — من غير أرقام",
+     lambda s: 'res.headers.get("retry-after")' in s and 'return { stop: "rate_limited", info };' in s
+     and 'if (r.stop) { stop = r.stop; if (r.info) Object.assign(detail, r.info); break outer; }' in s
+     and r'replace(/\d{6,}/g, "#")' in s),
+    ("ship-rank-sync", u"v5: كل تشغيل (حتى الفاشل) بيتسجّل — البوابة app.ship_rank_gate بتبني الـbackoff عليه · dry_run لأ · sample مابيتسجّلش",
+     lambda s: "const { sample: _sample, ...logged } = detail;" in s
+     and "if (!dry) await logRun(!runError, candidates, tally, runError, logged);" in s
+     and "if (e1 && hasDetail) await admin.from(\"ship_rank_runs\").insert(row);" in s),
+    ("ship-rank-sync", u"v5: sample (dry_run) من غير أي حقل تليفون",
+     lambda s: "if (/phone|mobile|msisdn/i.test(k)) continue;" in s and "if (dry && r.sample?.length && !detail.sample) detail.sample = r.sample;" in s),
     # ── «المندوب في الطريق» — قالب واتساب أوتوماتيك على مسح 94 (11 أكتوبر) ──
     ("wa-ofd-notify", u"service/diag بس — مفيش مسار للموظف",
      lambda s: "token === SERVICE_ROLE_KEY" in s and '"jt_diag_token"' in s and "auth.getUser" not in s),

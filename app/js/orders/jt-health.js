@@ -41,6 +41,17 @@ export function jtSyncState(h){
 // (10 أكتوبر) سحب «نسبة استلام العميل» واقف — الطبيعي إن الأوردر يتسأل خلال 1–3 دقايق من نزوله، فـ>15 دقيقة = السحب
 // نفسه واقف (مفتاح · cron · شركة الشحن قافلة). من غير التنبيه ده الشارة بتختفي في صمت (درس 51).
 // (17 أكتوبر) سطر EasyOrders (`eo_stale`) اتشال مع التقييم نفسه — والسيرفر بطّل يبعته (migration `eo_rate_retire`).
+// (17 ديسمبر) السيرفر بقى بيقول **ليه** واقف وإمتى المحاولة الجاية (app.ship_rank_gate — `rank_gate` · `rank_next_try` · `rank_cron_active`):
+// شركة الشحن رفضت الطلبات (`rate_limited`) والـcron فضل يخبط كل دقيقتين 10 ساعات. دلوقتي بيستنى (30 دقيقة → 6 ساعات) —
+// فالبانر لازم يقول إن الانتظار مقصود وهيتجرّب لوحده، مش «واقف» وخلاص. سيرفر قديم (من غير المفاتيح دي) = الجملة القديمة بالحرف.
+function rankWhy(h){
+  if(h.rank_cron_active === false) return ' السحب متوقف يدوي — اطلب من Claude يشغّله تاني (مفيش زرار في اللوحة).';
+  var at = h.rank_next_try ? ' ' + fmtDT(h.rank_next_try) : '';
+  if(h.rank_gate === 'backoff')
+    return (h.rank_last_error === 'rate_limited' ? ' شركة الشحن رافضة الطلبات مؤقتاً —' : '') + ' هيتجرّب تاني لوحده' + at + '.';
+  if(h.rank_gate === 'day_cap') return ' وصلنا سقف نداءات اليوم — هيكمّل لوحده' + at + '.';
+  return '';
+}
 export function rateSyncIssues(h){
   var out = [];
   if(!h) return out;
@@ -48,7 +59,7 @@ export function rateSyncIssues(h){
   if(h.rank_enabled && rs > 0)
     out.push('نسبة الاستلام من شركة الشحن: ' + rs + ' أوردر ماتسألش بقاله أكتر من ربع ساعة — السحب واقف'
       + (h.rank_last_error ? ' (آخر خطأ: ' + String(h.rank_last_error).slice(0, 120) + ')' : '')
-      + '. الأوردرات دي من غير شارة نسبة الاستلام لحد ما يرجع.');
+      + '. الأوردرات دي من غير شارة نسبة الاستلام لحد ما يرجع.' + rankWhy(h));
   return out;
 }
 

@@ -11,6 +11,9 @@
 // 18–28) شركة الشحن: «جديد» · الجديد بيكسب القديم (customer_ranking) · الرقم الإضافي · حدث الريل-تايم بيبدّل القسم بس
 // 29–35) المراجعة العدائية (10 أكتوبر): الإضافي لما الأساسي جديد · التليفون اتعدّل = مفيش شارة · الدرجة من النسبة نفسها
 //        (79.6% = «متوسط» في الشارة والتفاصيل — مش «جامد» من التقريب) · shipP10 = app.ship_rank_p10
+// 38–43) نسبة من غير عدّ (17 ديسمبر — شركة الشحن بطّلت تبعت عدد الشحنات 16 ديسمبر و53 أوردر اتكتب عليهم «جديد» بالغلط):
+//        ship_rank موجودة و ship_rank_n = null = نفس الشارة بنفس الحدود من غير «اتسلّم كام من كام» · الإضافي كمان · 0% = «زبالة» ·
+//        «جديد» الحقيقي (n = 0) زي ما هو
 //
 // المعايرات (لازم تقع على الكود المحقون):
 //  (أ) EasyOrders رجعت في الشارة (متوسط الاتنين — الشكل القديم بالحرف) → 1/3 يقعوا
@@ -19,6 +22,7 @@
 //  (ح) القديم يكسب الجديد · (ط) شيل ship_rank من ORDER_LIST_COLS · (ي) أعمدة شركة الشحن مش في RT_SCORE_COLS
 //  (ك) شيل الإضافي · (ل) شيل كشف التليفون المتعدّل · (م) الدرجة من المقرّب (الشكل القديم)
 //  (ن) الشارة لوحدها بتوزن EasyOrders والتلميح زي ما هو (orders.js مااتلمسش) → 36/37 يقعوا (من المراجعة العدائية 17 أكتوبر)
+//  (س) من غير فرع النسبة من غير عدّ → 38/41 يقعوا · (ع) الإضافي بالشرط القديم → 40 يقع · (ف) خانة التفاصيل من غير الفرع → 39 يقع
 import { chromium } from 'playwright';
 import fs from 'fs';
 
@@ -59,6 +63,17 @@ const FIX = `(function(){
   mk('o14', '90014', '01000000014', Object.assign({ eo_rate: 'moderate' }, sr('1000000099', 1, 9)));              // اتسأل على رقم تاني (اتعدّل بعده) = مفيش شارة
   mk('o15', '90015', '01000000015', Object.assign({ eo_rate: 'high' }, sr('1000000015', 199, 51)));               // 79.6% = «متوسط» (من النسبة مش من المقرّب)
   mk('o16', '90016', '01000000016', Object.assign({ eo_rate: 'high' }, sr('1000000016', 3, 7)));                  // 30% على 10 = زبالة (كان «متوسط ⚠»)
+  // (17 ديسمبر) نسبة من غير عدّ — شكل ship_rank_apply_v2: ship_rank = نسبتهم · ship_rank_n = null · الخام rate_only (مش معروف = n 0)
+  var ro = function(ph, rate){ return { phone10: ph, found: true, delivered: null, returned: null, rate: rate, bosta_rate: rate, rate_only: true }; };
+  var nf = function(ph){ return { phone10: ph, found: false, delivered: 0, returned: 0, rate: null }; };
+  var srRo = function(pr, al){
+    return { ship_rank: pr.rate, ship_rank_n: pr.rate_only ? null : 0, ship_rank_alt: al ? al.rate : null, ship_rank_alt_n: al ? (al.rate_only ? null : 0) : null,
+             ship_rank_at: '2026-12-17T11:00:00+00:00', ship_rank_raw: { at: '2026-12-17T11:00:00+00:00', primary: pr, alt: al, unknown_checks: 0 } };
+  };
+  mk('o17', '90017', '01000000017', srRo(ro('1000000017', 83.33), null));                                                          // 83.3% من غير عدّ = جامد
+  mk('o18', '90018', '01000000018', Object.assign({ alt_phone: '01166667777' }, srRo(nf('1000000018'), ro('1166667777', 40))));     // الأساسي جديد · الإضافي 40% من غير عدّ = زبالة
+  mk('o19', '90019', '01000000019', srRo(ro('1000000019', 0), null));                                                              // 0% من غير عدّ = زبالة (مش «مفيش نسبة»)
+  mk('o20', '90020', '01000000020', Object.assign({ alt_phone: '01000000020' }, srRo(ro('1000000020', 62.5), ro('1000000020', 62.5))));   // الإضافي = الأساسي: سطر واحد
 })();`;
 
 const FILES = {
@@ -122,7 +137,7 @@ async function detail(p, id){
 async function runAll(patches){
   const p = await openApp(patches);
   const res = { b: await badges(p) };
-  for(const id of ['o1','o2','o3','o4','o5','o6','o7','o8','o9','o10','o11','o12','o13','o14','o15','o16']) res[id] = await detail(p, id);
+  for(const id of ['o1','o2','o3','o4','o5','o6','o7','o8','o9','o10','o11','o12','o13','o14','o15','o16','o17','o18','o19','o20']) res[id] = await detail(p, id);
   await p.close();
   return res;
 }
@@ -149,8 +164,8 @@ ok(B.o11 && /rk-good/.test(B.o11.eo || '') && /100\.0%/.test(B.o11.eoTitle || ''
 ok(B.o12 && /rk-bad\b/.test(B.o12.eo || '') && /45\.5%/.test(B.o12.eoTitle || '') && !/90\.0%/.test(B.o12.eoTitle || ''), '22) اللي اتسأل دلوقتي (45.5%) يكسب القديم وقت الشحن (90%)');
 
 console.log('— نافذة التفاصيل');
-const DS = ['o1','o2','o3','o4','o5','o6','o7','o8','o9','o10','o11','o12','o13','o14','o15','o16'];
-ok(DS.every(k => !R[k].eoAny && !R[k].eoEls), '7) 🔴 مفيش «EasyOrders» في النافذة كلها ولا سطر/شريط/متوسط ليها — في الـ16 أوردر');
+const DS = ['o1','o2','o3','o4','o5','o6','o7','o8','o9','o10','o11','o12','o13','o14','o15','o16','o17','o18','o19','o20'];
+ok(DS.every(k => !R[k].eoAny && !R[k].eoEls), '7) 🔴 مفيش «EasyOrders» في النافذة كلها ولا سطر/شريط/متوسط ليها — في الـ20 أوردر');
 ok(DS.every(k => R[k].sec && !R[k].oldRow), '8) القسم ظاهر في كل الأوردرات والسطر القديم «سمعة العميل» اتشال');
 ok(R.o2.rows === 1 && /مفيش بيانات/.test(R.o2.ship || '') && R.o3.rows === 1, '9) مفيش بيانات شحن = سطر واحد «مفيش بيانات» (حتى لو EasyOrders قيّمته · ولو فيه رقم إضافي)');
 ok(/90\.0%/.test(R.o1.ship || '') && /جامد/.test(R.o1.ship || '') && /وقت الشحن/.test(R.o1.ship || ''), '10) القديم (customer_ranking) 90.0% جامد «وقت الشحن» — ' + R.o1.ship);
@@ -170,6 +185,21 @@ ok(B.o15 && /rk-mid/.test(B.o15.eo || '') && /79\.6%/.test(B.o15.eoTitle || '') 
   '31) 79.6% = «متوسط» في الشارة والتفاصيل مع بعض (الدرجة من النسبة اللي بتتكتب) — ' + (B.o15 && B.o15.eo) + ' / ' + R.o15.ship);
 ok(B.o16 && /rk-bad\b/.test(B.o16.eo || '') && !/⚠/.test(B.o16.eo || '') && !/ds-conflict/.test(B.o16.eo || ''),
   '32) مرتفعة عند EasyOrders + 30% على 10 شحنات = «زبالة» من غير ⚠ (مفيش مصدر تاني يتعارض) — ' + (B.o16 && B.o16.eo));
+console.log('— نسبة من غير عدّ (17 ديسمبر — شركة الشحن بطّلت تبعت عدد الشحنات)');
+ok(B.o17 && /rk-good/.test(B.o17.eo || '') && /جامد/.test(B.o17.eo || '') && /83\.3%/.test(B.o17.eoTitle || '') && /من غير عدد الشحنات/.test(B.o17.eoTitle || '') && !/اتسلّم/.test(B.o17.eoTitle || ''),
+  '38) 🔴 83.3% من غير عدّ (ship_rank_n = null) = «جامد» — مش «جديد» ومن غير «اتسلّم كام من كام» — ' + (B.o17 && B.o17.eo + ' / ' + B.o17.eoTitle));
+ok(/83\.3%/.test(R.o17.ship || '') && /جامد/.test(R.o17.ship || '') && /من غير عدد الشحنات/.test(R.o17.ship || '') && !/جديد|اتسلّم|رجع/.test(R.o17.ship || '') && R.o17.rows === 1,
+  '39) التفاصيل: «جامد 83.3%» + «من غير عدد الشحنات» — مفيش عدّ مخترع — ' + R.o17.ship);
+ok(B.o18 && /rk-bad\b/.test(B.o18.eo || '') && /الرقم الإضافي/.test(B.o18.eoTitle || '') && /40\.0%/.test(B.o18.eoTitle || '') && /من غير عدد الشحنات/.test(B.o18.eoTitle || ''),
+  '40) الأساسي «جديد» والإضافي 40% من غير عدّ = «زبالة» من الإضافي — ' + (B.o18 && B.o18.eoTitle));
+ok(/جديد/.test(R.o18.ship || '') && R.o18.shipAlt && /40\.0%/.test(R.o18.shipAlt) && /من غير عدد الشحنات/.test(R.o18.shipAlt),
+  '40ب) التفاصيل: سطر الأساسي «جديد» وسطر الإضافي 40.0% من غير عدّ — ' + R.o18.shipAlt);
+ok(B.o19 && /rk-bad\b/.test(B.o19.eo || '') && /0\.0%/.test(B.o19.eoTitle || '') && /زبالة/.test(R.o19.ship || '') && !/جديد/.test(R.o19.ship || ''),
+  '41) 0% من غير عدّ = «زبالة» (النسبة صفر مش «مفيش نسبة») — ' + (B.o19 && B.o19.eoTitle));
+ok(B.o20 && /rk-mid/.test(B.o20.eo || '') && /62\.5%/.test(B.o20.eoTitle || '') && R.o20.shipAlt === null && R.o20.rows === 1,
+  '42) الإضافي = نفس الأساسي (من غير عدّ) = سطر واحد وشارة واحدة — ' + (B.o20 && B.o20.eo));
+ok(B.o9 && /rk-new/.test(B.o9.eo || '') && B.o10 && /rk-new/.test(B.o10.eo || '') && /جديد/.test(R.o10.ship || ''), '43) «جديد» الحقيقي (ship_rank_n = 0) فاضل «جديد» في الشارة والتفاصيل');
+
 const P10 = await (async () => {
   const p = await openApp();
   const r = await p.evaluate(async () => {
@@ -326,6 +356,14 @@ const W = "  var EOW = { high: 100, moderate: 60, low: 20 };\n  var eo = o && Ob
 const cN = await fullRow({ score: s => s.replace('  var t = tierOf(s.rate);\n  return', W) });
 ok(!/rk-good/.test(cN.direct.low90) && !/rk-bad\b/.test(cN.direct.o8) && cN.rt && !/rk-bad\b/.test(cN.rt),
   '(ن) الشارة بتوزن EasyOrders (والتلميح زي ما هو) → 36 و37 كانوا هيقعوا — ' + cN.rt);
+
+// (س)(ع)(ف) — نسبة من غير عدّ (17 ديسمبر)
+const cS = await runAll({ score: s => s.replace("    if(n === null && r !== null) return { kind: 'rate', rate: r, n: null };      // نسبة من غير عدّ — مش «جديد»\n", '') });
+ok(/rk-new/.test(cS.b.o17.eo || '') && /rk-new/.test(cS.b.o19.eo || ''), '(س) من غير فرع النسبة من غير عدّ → o17 و o19 «جديد» زي 16 ديسمبر (38 و41 كانوا هيقعوا) — ' + cS.b.o17.eo);
+const cT = await runAll({ score: s => s.replace('ar === null || (an !== null && an <= 0) ||', 'an === null || an <= 0 || ar === null ||') });
+ok(/rk-new/.test(cT.b.o18.eo || '') && cT.o18.shipAlt === null, '(ع) الإضافي بالشرط القديم (لازم عدّ) → o18 «جديد» وسطر الإضافي اختفى (40 كان هيقع) — ' + cT.b.o18.eo);
+const cU = await runAll({ score: s => s.replace('  if(n === null && rate !== null){', '  if(false){') });
+ok(/جديد/.test(cU.o17.ship || '') && /rk-good/.test(cU.b.o17.eo || ''), '(ف) خانة التفاصيل من غير الفرع → الشارة «جامد» والتفاصيل «جديد» (39 كان هيقع) — ' + cU.o17.ship);
 
 await b.close();
 console.log(bad ? `\n✗ ${bad} فشل` : '\n✓ كله تمام');

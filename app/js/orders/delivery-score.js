@@ -10,6 +10,10 @@
 //  • الأساسي «جديد» عند شركة الشحن والإضافي ليه شحنات = الشارة بالإضافي (والتلميح بيقول «الرقم الإضافي»).
 //  • الموظف عدّل التليفون بعد السؤال = النسبة دي بتاعة الرقم القديم → مابتدخلش الشارة لحد ما يتسأل تاني
 //    (shipP10 = app.ship_rank_p10 بالحرف — نفس القواعد، فالمقارنة بالرقم اللي اتسأل فعلاً).
+// 🔴 نسبة من غير عدّ (17 ديسمبر): شركة الشحن بطّلت تبعت عدد الشحنات (16 ديسمبر) وبقت تبعت النسبة بس — والواجهة كانت بتشترط n > 0
+//  فـ53 أوردر اتكتب عليهم «جديد» بالغلط. دلوقتي ship_rank موجودة و ship_rank_n = NULL (السيرفر: `rate_only` في ship_rank_apply_v2) =
+//  **نفس الشارة بنفس الحدود** — بس من غير «اتسلّم كام من كام» (n = null في shipInfo · «من غير عدد الشحنات» في التلميح والتفاصيل).
+//  «جديد» فاضل معناه ship_rank_n = 0 بالظبط (الرقم مارجعش خالص). مفيش عدّ مخترع: العدّ بيتعرض بس لما ييجي منهم.
 import { esc } from '../core/dom.js';
 import { RANK_GOOD, RANK_MID } from './table.js';
 
@@ -45,14 +49,15 @@ function partStale(o, k, phone){
 }
 function altRate(o){
   var an = num(o.ship_rank_alt_n), ar = num(o.ship_rank_alt);
-  if(!o.alt_phone || an === null || an <= 0 || ar === null || partStale(o, 'alt', o.alt_phone)) return null;
+  // an = null والنسبة موجودة = نسبة من غير عدّ (17 ديسمبر) · an = 0 = الرقم الإضافي «جديد» عندهم
+  if(!o.alt_phone || ar === null || (an !== null && an <= 0) || partStale(o, 'alt', o.alt_phone)) return null;
   var pa = rawPart(o, 'primary'), al = rawPart(o, 'alt');
   if(pa && al && al.phone10 === pa.phone10) return null;   // نفس الرقم = نفس الأساسي
   return { rate: ar, n: an };
 }
 
 // شركة الشحن للأوردر:
-//  { kind:'rate', rate, n, alt? } (alt = من الرقم الإضافي لأن الأساسي جديد عندهم) · { kind:'new' } (اتسأل ومالوش شحنات) ·
+//  { kind:'rate', rate, n, alt? } (alt = من الرقم الإضافي لأن الأساسي جديد عندهم · n = null = نسبة من غير عدّ) · { kind:'new' } (اتسأل ومالوش شحنات) ·
 //  { kind:'stale' } (التليفون اتعدّل بعد السؤال) · { kind:'old', rate } (القديم وقت الشحن) · null
 export function shipInfo(o){
   if(!o) return null;
@@ -61,6 +66,7 @@ export function shipInfo(o){
     var n = num(o.ship_rank_n);
     var r = num(o.ship_rank);
     if(n !== null && n > 0 && r !== null) return { kind: 'rate', rate: r, n: n };
+    if(n === null && r !== null) return { kind: 'rate', rate: r, n: null };      // نسبة من غير عدّ — مش «جديد»
     var a = altRate(o);
     if(a) return { kind: 'rate', rate: a.rate, n: a.n, alt: true };
     return { kind: 'new' };
@@ -75,6 +81,7 @@ function shipText(s){
   if(!s) return '';
   if(s.kind === 'new') return 'شركة الشحن: عميل جديد — مالوش شحنات قبل كده';
   if(s.kind === 'old') return 'شركة الشحن (وقت الشحن معاهم): ' + s.rate.toFixed(1) + '%';
+  if(s.n === null) return 'شركة الشحن' + (s.alt ? ' (الرقم الإضافي)' : '') + ': ' + s.rate.toFixed(1) + '% (من غير عدد الشحنات)';
   var d = Math.round(s.rate * s.n / 100);
   return 'شركة الشحن' + (s.alt ? ' (الرقم الإضافي)' : '') + ': ' + s.rate.toFixed(1) + '% (اتسلّم ' + d + ' من ' + s.n + ')';
 }
@@ -94,12 +101,17 @@ function muted(t){ return '<span class="dval ar ds-muted">' + t + '</span>'; }
 // الأرقام LTR معزولة (dir) — جوّه خانة عربي (dval ar) «45.5%» مايتقلبش لـ«%45.5»
 function mono(t){ return '<span dir="ltr" style="font-family:\'JetBrains Mono\',monospace">' + t + '</span>'; }
 
-// خانة شركة الشحن لرقم: نسبة + اتسلّم/رجع (من الخام — النافذة بتجيب الصف كامل) · جديد · القديم وقت الشحن
+// خانة شركة الشحن لرقم: نسبة + اتسلّم/رجع (من الخام — النافذة بتجيب الصف كامل) · نسبة من غير عدّ · جديد · القديم وقت الشحن
 function shipCellFrom(rate, n, part, isOld){
   if(isOld){
     var to = tierOf(rate);
     return '<span class="dval ar ds-ship"><span class="rk-badge ' + to.cls + '" style="margin:0">' + to.tag + '</span> ' + mono(rate.toFixed(1) + '%')
       + ' <span class="ds-muted">(اتسجّلت وقت الشحن معاهم)</span></span>';
+  }
+  if(n === null && rate !== null){
+    var tr = tierOf(rate);
+    return '<span class="dval ar ds-ship"><span class="rk-badge ' + tr.cls + '" style="margin:0">' + tr.tag + '</span> ' + mono(rate.toFixed(1) + '%')
+      + ' <span class="ds-muted">(شركة الشحن باعتة النسبة من غير عدد الشحنات)</span></span>';
   }
   if(n === null || n <= 0 || rate === null)
     return '<span class="dval ar ds-ship"><span class="rk-badge rk-new" style="margin:0">جديد</span> <span class="ds-muted">مالوش شحنات قبل كده عند شركة الشحن</span></span>';

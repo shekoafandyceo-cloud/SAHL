@@ -11,13 +11,14 @@
 //   • النسبة = اتسلم ÷ (اتسلم + رجع) على شبكة بوسطة كلها — 48 من 48 صف طابقوا المعادلة.
 //
 // المسار: pg_cron (كل دقيقتين، بس لو فيه مرشّحين) → هنا → ship_rank_candidates_v1 (≤25 أوردر = ≤50 رقم:
-// الأساسي + الإضافي) → نداء واحد لبوسطة → ship_rank_apply_v1 (دفعة واحدة). التطبيع والحساب في SQL بس.
+// الأساسي + الإضافي) → نداء واحد لبوسطة → ship_rank_apply_v2 (دفعة واحدة). التطبيع والحساب في SQL بس.
 //
-// الحمولة: { order_uids?: string[] (≤100), dry_run?: boolean }
+// الحمولة: { order_uids?: string[] (≤100), dry_run?: boolean, force?: boolean }
 //   • من غير order_uids = المرشّحين (آخر 72 ساعة اللي ماتسألتش · التليفون اتعدّل بعد السؤال (30 يوم) · «جديد» عند الرقمين
 //     بيتسأل مرة تانية بعد 30 دقيقة) — القواعد في ship_rank_candidates_v1.
 //   • order_uids = أوردرات بعينها (ملء القديم بقرار المالك) — دفعات 25 ورا بعض بفاصل ثانية ونص.
-//   • dry_run = بيسأل بوسطة وبيرجّع العدّ بس **من غير أي كتابة** (ولا سجل تشغيل).
+//   • dry_run = بيسأل بوسطة وبيرجّع العدّ بس **من غير أي كتابة** (ولا سجل تشغيل) + `detail.sample` (أول 3 صفوف من غير التليفون).
+//   • force = نداء يدوي بقرار المالك: حارس التوزيع في ship_rank_apply_v2 مابيوقّفش (الـcron عمره ما بيبعته).
 // التصريح: service_role أو x-diag-token (= platform_settings.jt_diag_token) — مفيش مسار للموظف.
 // المفتاح من الـVault (`bosta_rank_key:<tenant_id>`) — عمره ما بيتطبع ولا بيرجع في رد. والرد مافيهوش أرقام تليفونات.
 // 🔴 اللي بيتبعت لبوسطة رقم التليفون بس — من غير اسم ولا عنوان ولا مبلغ (موافقة المالك 10 أكتوبر).
@@ -28,6 +29,13 @@
 //     الفاضي على الدفعات الصغيرة اللي EMPTY_SUSPICIOUS_AT مابيشوفهاش). الطبيعي ~90% معروفين (اتقاس على 470 أوردر).
 //   • صف من غير عدّ مفهوم (`bad_row` في SQL) = التشغيل ok=false.
 //   • فشل قراية المفاتيح بيتسجّل · order_uids كلها اترفضت = `no_valid_uids` (مش «مفيش مرشّحين» في صمت).
+// v5 (17 ديسمبر — بوسطة غيّرت الرد 16 ديسمبر ثم `429` من 17 ديسمبر 03:21 · الـcron خبط 320 مرة كل دقيقتين):
+//   • الـbackoff **مش هنا** — في app.ship_rank_gate() (شرط الـcron): بعد أي تشغيل ok=false الانتظار بيتضاعف (429 = 30 دقيقة → 6 ساعات).
+//     فكل تشغيل فاشل **لازم يتسجّل** في ship_rank_runs (ده اللي البوابة بتعدّه) — والنداء اليدوي بيعدّي البوابة بقصد.
+//   • `429`: `Retry-After` ورسالتهم بيتسجّلوا في ship_rank_runs.detail (قبل كده الرد كان بيترمي فمحدش عرف هيفتح إمتى).
+//   • بصمة شكل الصف (`detail.keys` = أسماء الحقول بس) مع كل تشغيل — تغيير الشكل يبان من السجل من غير نداء جديد.
+//   • ship_rank_apply_v2: نسبة من غير عدّ = `rate_only` (مش «جديد») · حارس التوزيع قبل الكتابة (`new_share_spike` · `zero_rate_spike`)
+//     بيرجّع `stop` = التشغيل ok=false من غير أي كتابة (البانر + backoff).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -63,20 +71,39 @@ async function authorized(req: Request): Promise<boolean> {
   return expected.length >= 24 && diag === expected;
 }
 
-async function logRun(ok: boolean, candidates: number, tally: Record<string, number>, error: string | null) {
+type Detail = Record<string, unknown>;
+
+async function logRun(ok: boolean, candidates: number, tally: Record<string, number>, error: string | null, detail: Detail | null = null) {
   try {
-    await admin.from("ship_rank_runs").insert({ ok, candidates, tally, error: error ? error.slice(0, 500) : null });
+    const row = { ok, candidates, tally, error: error ? error.slice(0, 500) : null };
+    const hasDetail = !!detail && Object.keys(detail).length > 0;
+    const { error: e1 } = await admin.from("ship_rank_runs").insert(hasDetail ? { ...row, detail } : row);
+    // العمود detail مش موجود (الـmigration لسه) أو التفاصيل اترفضت = السطر يتسجّل من غيرها — البوابة بتعدّ السطور دي
+    if (e1 && hasDetail) await admin.from("ship_rank_runs").insert(row);
     await admin.from("ship_rank_runs").delete().lt("ran_at", new Date(Date.now() - 14 * 86400000).toISOString());
   } catch { /* السجل مش أهم من السحب */ }
 }
 
 type Cand = { order_id: string; tenant_id: string; order_uid: string; p10: string; alt10: string | null };
 type Row = Record<string, unknown>;
+type Looked = { map?: Map<string, Row>; unmatched?: number; stop?: string; info?: Detail; keys?: string; sample?: Row[] };
+
+// نص من عندهم بيتسجّل: من غير أرقام طويلة (تليفونات) ومقصوص
+const safeText = (v: unknown, max: number) => String(v ?? "").replace(/\d{6,}/g, "#").slice(0, max);
+// صف من غير أي حقل تليفون وقيمه النصية مقصوصة — للـdry_run بس (بيرجع في الرد · مابيتسجّلش)
+function rowNoPhone(r: Row): Row {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(r)) {
+    if (/phone|mobile|msisdn/i.test(k)) continue;
+    out[k.slice(0, 40)] = typeof v === "number" || typeof v === "boolean" || v === null ? v : safeText(typeof v === "string" ? v : JSON.stringify(v), 60);
+  }
+  return out;
+}
 
 const last10 = (s: unknown) => String(s ?? "").replace(/\D/g, "").slice(-10);
 
 // نداء واحد لبوسطة لدفعة أوردرات (متجر واحد). بيرجّع خريطة آخر-10-أرقام → الصف، أو سبب الوقف.
-async function lookup(key: string, phones: string[]): Promise<{ map?: Map<string, Row>; unmatched?: number; stop?: string }> {
+async function lookup(key: string, phones: string[]): Promise<Looked> {
   let res: Response;
   try {
     res = await fetch(BOSTA_RANKING, {
@@ -86,7 +113,19 @@ async function lookup(key: string, phones: string[]): Promise<{ map?: Map<string
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (_e) { return { stop: "fetch_error" }; }
-  if (res.status === 429) { await res.body?.cancel(); return { stop: "rate_limited" }; }
+  if (res.status === 429) {
+    // (17 ديسمبر) قبل كده الرد كان بيترمي — دلوقتي Retry-After ورسالتهم بيتسجّلوا (من غير أرقام) عشان نعرف القفلة لحد إمتى
+    const info: Detail = { status: 429 };
+    const ra = res.headers.get("retry-after");
+    if (ra) info.retry_after = safeText(ra, 40);
+    try {
+      const b = await res.json();
+      const m = safeText(b?.message, 160);
+      if (m) info.msg = m;
+      if (b?.errorCode != null) info.code = safeText(b.errorCode, 12);
+    } catch { /* من غير جسم مفهوم */ }
+    return { stop: "rate_limited", info };
+  }
   if (res.status === 401 || res.status === 403) { await res.body?.cancel(); return { stop: "auth_" + res.status }; }
   if (res.status >= 500) { await res.body?.cancel(); return { stop: "http_" + res.status }; }
   // deno-lint-ignore no-explicit-any
@@ -111,7 +150,10 @@ async function lookup(key: string, phones: string[]): Promise<{ map?: Map<string
   }
   // صفوف رجعت ومفيش ولا واحد بتاعنا = الشكل اتغيّر — لو كتبنا هنعلّم الكل «جديد»
   if (arr.length && !map.size) return { stop: "unmatched_rows" };
-  return { map, unmatched };
+  // بصمة الشكل: أسماء حقول أول صف بس (من غير قيم) — 16 ديسمبر العدّ اختفى والنسبة فضلت ومحدش عرف غير من الأثر
+  const rows = [...map.values()];
+  const keys = rows.length ? Object.keys(rows[0]).sort().join(",").slice(0, 300) : undefined;
+  return { map, unmatched, keys, sample: rows.slice(0, 3).map(rowNoPhone) };
 }
 
 // الدفعة كلها «مش معروفة»: طبيعي في دفعة صغيرة (~10% من الأرقام) — بس لو آخر التشغيلات كمان مفيهاش ولا رقم معروف
@@ -140,6 +182,7 @@ Deno.serve(async (req: Request) => {
   let body: any = {};
   try { body = await req.json(); } catch { body = {}; }
   const dry = body?.dry_run === true;
+  const force = body?.force === true;   // يدوي بقرار المالك — الـcron بيبعت `{}` بس
 
   const { data: keys, error: kErr } = await admin.rpc("ship_rank_keys_v1");
   if (kErr) {
@@ -171,6 +214,7 @@ Deno.serve(async (req: Request) => {
   let candidates = 0;
   let stop: string | null = null;
   let answered = 0;
+  const detail: Detail = {};
 
   outer:
   for (let ci = 0; ci < uidChunks.length; ci++) {
@@ -193,9 +237,11 @@ Deno.serve(async (req: Request) => {
       if (!phones.length) continue;
       if (phones.length > MAX_PHONES) { stop = "too_many_phones"; break outer; }   // مستحيل بالسقفين — حارس
       const r = await lookup(keyByTenant.get(tenant)!, phones);
-      if (r.stop) { stop = r.stop; break outer; }
+      if (r.stop) { stop = r.stop; if (r.info) Object.assign(detail, r.info); break outer; }
       answered++;
       const map = r.map!;
+      if (r.keys && !detail.keys) detail.keys = r.keys;
+      if (dry && r.sample?.length && !detail.sample) detail.sample = r.sample;
       if (!map.size && await unknownStreak(phones.length)) { stop = "all_unknown_streak"; break outer; }
       add("phones_asked", phones.length);
       add("phones_known", map.size);
@@ -206,10 +252,17 @@ Deno.serve(async (req: Request) => {
         alt: c.alt10 ? (map.get(c.alt10) ?? null) : null,
       }));
       if (dry) { add("dry_orders", items.length); continue; }
-      const { data: ar, error: aErr } = await admin.rpc("ship_rank_apply_v1", { p_items: items });
+      const { data: ar, error: aErr } = await admin.rpc("ship_rank_apply_v2", { p_items: items, p_guard: !force });
       if (aErr) { stop = "apply_failed: " + aErr.message; break outer; }
       // deno-lint-ignore no-explicit-any
-      const t = ((ar as any)?.tally || {}) as Record<string, number>;
+      const applied = ar as any;
+      // حارس التوزيع وقّف **قبل أي كتابة** («جديد» أو 0% فجأة على أغلب الأوردرات) = التشغيل ok=false → البانر + backoff
+      if (applied?.stop) {
+        stop = safeText(applied.stop, 60) || "guard_stop";
+        if (applied.guard && typeof applied.guard === "object") detail.guard = applied.guard;
+        break outer;
+      }
+      const t = (applied?.tally || {}) as Record<string, number>;
       for (const [k, v] of Object.entries(t)) add(k, Number(v) || 0);
     }
   }
@@ -218,6 +271,8 @@ Deno.serve(async (req: Request) => {
     || (candidates > 0 && answered === 0 && !tally.no_key_for_tenant ? "no_answer" : null)
     || (tally.bad_row ? "bad_row" : null)
     || (tally.apply_error ? "apply_error" : null);
-  if (!dry) await logRun(!runError, candidates, tally, runError);
-  return json({ ok: !runError, dry_run: dry, candidates, tally, error: runError }, 200);
+  // 🔴 كل تشغيل بيتسجّل (حتى الفاشل) — app.ship_rank_gate بتبني الـbackoff على السطور دي. dry_run بس اللي مابيتسجّلش.
+  const { sample: _sample, ...logged } = detail;
+  if (!dry) await logRun(!runError, candidates, tally, runError, logged);
+  return json({ ok: !runError, dry_run: dry, candidates, tally, error: runError, detail }, 200);
 });
