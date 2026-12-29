@@ -29,6 +29,7 @@ import { initJtHealth } from './jt-health.js';
 import { kpiRefresh } from '../kpi/kpi.js';
 import { initOrderForm } from './order-form.js';
 import { jtRefreshNavBadge, jxNoteOrderChange } from '../exceptions/exceptions.js';
+import { rtRefreshNavBadge } from '../returns/returns.js';
 import { whRefreshNavBadge } from '../warehouse/warehouse.js';
 
 export function ordersInPeriod(){
@@ -220,6 +221,7 @@ export function loadAll(){
   startRealtime();
   waRefreshNavBadge();       // عدّاد المحادثات غير المقروءة على زرار التبويب
   jtRefreshNavBadge();       // عدّاد «استثناءات الشحن» اللي محتاجة متابعة (وبيفتح الريل-تايم بتاعها)
+  rtRefreshNavBadge();       // عدّاد طلبات الاستبدال والاسترجاع الجديدة (v96)
   whRefreshNavBadge();       // عدّاد «سكانر المخزن» (اسحب من «جاهز للشحن» · رجع ومااتضربش — والأدمن: خرج من غير سكان)
   loadWalletState();         // للجميع (أدمن + موظف) — للقفل عند نفاد الرصيد
   try{ tourMaybeAutoStart(); }catch(e){ swallow('loadAll/tourMaybeAutoStart', e); }
@@ -946,6 +948,7 @@ export function initNav(){
   if($id('nav-mycommission'))$id('nav-mycommission').addEventListener('click',function(){showPage('mycommission');});
   // «استثناءات الشحن» (8 أكتوبر) — للأدمن والموظف
   if($id('nav-exceptions'))$id('nav-exceptions').addEventListener('click',function(){showPage('exceptions');});
+  if($id('nav-returns'))$id('nav-returns').addEventListener('click',function(){showPage('returns');});   // v96 — للأدمن والموظف
   // «سكانر المخزن» (14 أكتوبر) — للأدمن والموظف · تاب لوحدها زي المحادثات (جهاز المخزن فاتحها طول اليوم)
   if($id('nav-warehouse'))$id('nav-warehouse').addEventListener('click',function(){
     if(openOwnTab('warehouse')) return;

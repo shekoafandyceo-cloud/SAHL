@@ -48,6 +48,7 @@ import { initInbox, loadInbox, waSetReplyTo } from './inbox/inbox.js';
 import './billing/expiry.js';
 
 import { initExceptions, loadJtIssues } from './exceptions/exceptions.js';
+import { initReturns, loadReturns } from './returns/returns.js';
 import { initWarehouse, loadWarehouse } from './warehouse/warehouse.js';
 import { initAlertSound } from './core/alert-sound.js';
 
@@ -391,6 +392,7 @@ export function showPage(page, opts){
   if($id('page-analytics'))$id('page-analytics').style.display = page==='analytics' ? 'block' : 'none';
   if($id('page-inbox'))$id('page-inbox').style.display = page==='inbox' ? 'block' : 'none';
   if($id('page-exceptions'))$id('page-exceptions').style.display = page==='exceptions' ? 'block' : 'none';
+  if($id('page-returns'))$id('page-returns').style.display = page==='returns' ? 'block' : 'none';
   if($id('page-warehouse'))$id('page-warehouse').style.display = page==='warehouse' ? 'block' : 'none';
   if($id('page-mycommission'))$id('page-mycommission').style.display = page==='mycommission' ? 'block' : 'none';
   document.querySelectorAll('.tnav-btn').forEach(function(b){
@@ -405,6 +407,7 @@ export function showPage(page, opts){
   if(page==='analytics'){veilBegin('analytics');loadAnalytics();}
   if(page==='inbox'){veilBegin('inbox');loadInbox();}
   if(page==='exceptions'){veilBegin('exceptions');loadJtIssues();}
+  if(page==='returns'){veilBegin('returns');loadReturns();}
   if(page==='warehouse'){veilBegin('warehouse');loadWarehouse();}
   if(page==='mycommission'){loadMyCommission();}
   // بالاستبدال مش بالإضافة في حالتين: تصحيح مسار ممنوع (عشان زرار الرجوع
@@ -526,6 +529,7 @@ initOrdersUI();
   initNav();
   initInbox();
   initExceptions();
+  initReturns();
   initWarehouse();
   initAlertSound();
   initStockTabs();

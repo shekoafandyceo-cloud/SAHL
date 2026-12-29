@@ -15,6 +15,7 @@ var HOSTS = {
   analytics: ['perf-tbody', 'finplat-tbody', 'dcal'],
   stock:     ['prod-tbody', 'mov-tbody'],
   exceptions:['jx-list'],
+  returns:   ['rt-list'],
   warehouse: ['wh-lists']
 };
 

@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="./css/20-orders-extras.css">
 <link rel="stylesheet" href="./css/21-inbox.css">
 <link rel="stylesheet" href="./css/22-exceptions.css">
+<link rel="stylesheet" href="./css/23-returns.css">
 <link rel="stylesheet" href="./css/23-warehouse.css">
 <link rel="stylesheet" href="./css/24-dark.css">
 </head>
@@ -118,6 +119,7 @@
       <button class="tnav-btn" data-page="warehouse" id="nav-warehouse" title="سكانر المخزن"><span class="nv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 7v10"/><path d="M12 7v10"/><path d="M17 7v10"/></svg></span><span class="nv-txt">سكانر المخزن</span><span class="wa-nav-badge wh-nav-badge" id="wh-nav-badge" style="display:none"></span><span class="wa-nav-badge wh-nav-badge2 admin-only" id="wh-nav-badge2" style="display:none"></span></button>
       <button class="tnav-btn" data-page="inbox" id="nav-inbox" title="المحادثات"><span class="nv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span><span class="nv-txt">المحادثات</span><span class="wa-nav-badge" id="wa-nav-badge" style="display:none"></span></button>
       <button class="tnav-btn" data-page="exceptions" id="nav-exceptions" title="استثناءات الشحن"><span class="nv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><span class="nv-txt">استثناءات الشحن</span><span class="wa-nav-badge jx-nav-badge" id="jx-nav-badge" style="display:none"></span><span class="wa-nav-badge jx-nav-badge2 admin-only" id="jx-nav-badge2" style="display:none"></span></button>
+      <button class="tnav-btn" data-page="returns" id="nav-returns" title="الاستبدال والاسترجاع" style="display:none"><span class="nv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></span><span class="nv-txt">الاستبدال والاسترجاع</span><span class="wa-nav-badge jx-nav-badge" id="rt-nav-badge" style="display:none"></span></button>
       <div class="sn-label admin-only">الأعمال</div>
       <button class="tnav-btn" data-page="mycommission" id="nav-mycommission" title="عمولتي" style="display:none"><span class="nv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><circle cx="9.5" cy="9.5" r=".5" fill="currentColor"/><circle cx="14.5" cy="14.5" r=".5" fill="currentColor"/></svg></span><span class="nv-txt">عمولتي</span></button>
       <button class="tnav-btn admin-only" data-page="finance" id="nav-finance" title="الماليات"><span class="nv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01"/><path d="M18 12h.01"/></svg></span><span class="nv-txt">الماليات</span></button>
@@ -471,6 +473,25 @@
       <summary>📊 تقرير J&amp;T للفترة — حسب الفرع والمندوب والسبب</summary>
       <div id="jx-report"></div>
     </details>
+  </div>
+
+  <div class="main" id="page-returns" style="display:none">
+    <div class="sp-head">
+      <div class="sp-head-ico">🔁</div>
+      <div>
+        <h2>الاستبدال والاسترجاع</h2>
+        <p>الطلبات اللي العملاء قدّموها بنفسهم من صفحة الموقع. أي حالة أو رسالة بتحفظها هنا، العميل بيشوفها في صفحة المتابعة على طول.</p>
+      </div>
+    </div>
+    <div class="jx-bar">
+      <div class="jx-chips" id="rt-chips"></div>
+      <div class="jx-filters">
+        <input id="rt-search" class="jx-search" type="search" placeholder="رقم أوردر · موبايل · اسم" autocomplete="off">
+        <button type="button" class="jx-btn" id="rt-refresh" title="تحديث">↻</button>
+      </div>
+    </div>
+    <div class="jx-newbar" id="rt-newbar" style="display:none">🔄 فيه تحديث. اضغط هنا عشان تشوفه (اللي كتبته محفوظ)</div>
+    <div class="jx-list" id="rt-list"></div>
   </div>
 
   <div class="main" id="page-warehouse" style="display:none" data-tab="scan">

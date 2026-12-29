@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#009DFA">
+<meta name="description" content="قدّم طلب استبدال أو استرجاع لأوردرك من عتبة، وتابع حالته من نفس الصفحة.">
+<title>طلب استبدال أو استرجاع | عتبة</title>
+<link rel="icon" type="image/svg+xml" href="./img/icon.svg">
+<link rel="preload" href="./fonts/alexandria-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="https://www.3ataba.com/" aria-label="موقع عتبة"><img src="./img/logo.svg" alt="3ataba.com" width="168" height="58"></a>
+  <h1>الاستبدال والاسترجاع</h1>
+  <p>قدّم طلبك في دقيقتين، وتابعه من نفس الصفحة.</p>
+</header>
+
+<main>
+  <div class="tabs" role="tablist" aria-label="عايز تعمل إيه؟">
+    <button type="button" role="tab" id="tab-new" aria-selected="true" aria-controls="panel">طلب جديد</button>
+    <button type="button" role="tab" id="tab-track" aria-selected="false" aria-controls="panel">متابعة طلب</button>
+  </div>
+
+  <div id="panel" role="tabpanel" aria-labelledby="tab-new">
+    <form id="find" class="card" novalidate>
+      <h2 id="find-title">بيانات الأوردر</h2>
+      <div class="field" id="f-order">
+        <label for="order">رقم الأوردر</label>
+        <input id="order" name="order" inputmode="text" autocomplete="off" dir="ltr" maxlength="30" placeholder="مثال: 22400" aria-describedby="order-msg order-hint" required>
+        <p class="msg" id="order-msg" role="alert"></p>
+        <p class="hint" id="order-hint">هتلاقيه في رسالة تأكيد الطلب على واتساب.</p>
+      </div>
+      <div class="field" id="f-phone">
+        <label for="phone">رقم الموبايل اللي طلبت بيه</label>
+        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="20" placeholder="01xxxxxxxxx" aria-describedby="phone-msg" required>
+        <p class="msg" id="phone-msg" role="alert"></p>
+      </div>
+      <button class="btn" id="find-go" type="submit">التالي</button>
+    </form>
+
+    <form id="req" class="card" novalidate hidden>
+      <div class="picked">
+        <span>الأوردر <b dir="ltr" id="p-uid"></b></span>
+        <strong id="p-name"></strong>
+        <button type="button" class="link" id="p-back">مش ده؟ غيّر الرقم</button>
+      </div>
+      <p class="note" id="p-warn" hidden></p>
+
+      <fieldset id="f-kind">
+        <legend>محتاج إيه؟</legend>
+        <div class="two">
+          <label class="pick"><input type="radio" name="kind" value="exchange"><span><b>استبدال</b><small>منتج مكان المنتج</small></span></label>
+          <label class="pick"><input type="radio" name="kind" value="return"><span><b>استرجاع</b><small>ترجّعه وتاخد فلوسك</small></span></label>
+        </div>
+        <p class="msg" role="alert"></p>
+      </fieldset>
+
+      <fieldset id="f-reason">
+        <legend>إيه السبب؟</legend>
+        <label class="pick"><input type="radio" name="reason" value="defect"><span><b>فيه عيب أو غلط مننا</b><small>مكسور، ناقص، مش شغال، أو وصلك غير اللي طلبته. الشحن علينا.</small></span></label>
+        <label class="pick"><input type="radio" name="reason" value="not_suitable"><span><b>المنتج سليم بس مش مناسب</b><small>المقاس أو الشكل مش مناسب ليك. الشحن رايح جاي عليك.</small></span></label>
+        <p class="msg" role="alert"></p>
+        <p class="note" id="r-late" hidden></p>
+      </fieldset>
+
+      <div class="field" id="f-desc">
+        <label for="desc">اوصف المشكلة</label>
+        <textarea id="desc" rows="4" maxlength="1500" aria-describedby="desc-msg desc-hint"></textarea>
+        <p class="msg" id="desc-msg" role="alert"></p>
+        <p class="hint" id="desc-hint">اكتب إيه اللي حصل بالظبط.</p>
+      </div>
+
+      <div class="field" id="f-img">
+        <span class="lbl" id="img-lbl">صور المنتج <small>من صورة لـ 6 صور</small></span>
+        <div class="shots" id="shots">
+          <label class="add" id="img-add"><input type="file" id="img" accept="image/*" multiple aria-labelledby="img-lbl"><span>إضافة صور</span></label>
+        </div>
+        <p class="msg" role="alert"></p>
+      </div>
+
+      <div class="field" id="f-vid">
+        <span class="lbl" id="vid-lbl">فيديو للمنتج <small>حوالي 15 ثانية، وبحد أقصى 50 ميجا</small></span>
+        <div class="shots" id="vids">
+          <label class="add wide" id="vid-add"><input type="file" id="vid" accept="video/*" aria-labelledby="vid-lbl"><span>إضافة فيديو</span></label>
+        </div>
+        <p class="msg" role="alert"></p>
+        <p class="hint" id="vid-hint">وضّح المشكلة في الفيديو. ولو المنتج سليم، وضّح حالته وتغليفه.</p>
+      </div>
+
+      <p class="msg big" id="req-msg" role="alert"></p>
+      <button class="btn" id="req-go" type="submit">ابعت الطلب</button>
+      <div class="up" id="up" hidden>
+        <div class="bar"><i id="up-bar"></i></div>
+        <p id="up-txt" role="status"></p>
+      </div>
+      <p class="fine">الصور والفيديو بيشوفهم فريق عتبة بس، عشان نراجع طلبك.</p>
+    </form>
+
+    <section id="state" class="card" hidden aria-live="polite"></section>
+  </div>
+
+  <footer>
+    <a href="https://www.3ataba.com/pages/refund-policy" target="_blank" rel="noopener">سياسة الاستبدال والاسترجاع كاملة</a>
+    <a href="https://wa.me/201055140087" target="_blank" rel="noopener">واتساب <span dir="ltr">01055140087</span></a>
+    <p>من السبت للخميس، من 12 الضهر لـ 7 مساءً. الجمعة إجازة.</p>
+  </footer>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
