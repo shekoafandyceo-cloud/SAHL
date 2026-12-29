@@ -77,16 +77,18 @@
 (وقت التسجيل كان `logistics/trace` بيرجّع `details: []` للخمسة — يعني الصمت
 ساعتها كان معناه «مفيش مسح اتعمل لسه» مش «التسجيل فشل». الفرق ده اتقاس مش اتفترض.)
 
-## ⏳ v96 — 🔁 طلبات الاستبدال والاسترجاع: صفحة العميل + تاب في سهل (29 ديسمبر — طلب المالك) · مستنية موافقته · مفيش حاجة على الحي
+## ⏳ v96 — 🔁 طلبات الاستبدال والاسترجاع: صفحة العميل + تاب في سهل (29 ديسمبر — طلب المالك) · ✅ السيرفر على الحي 30 ديسمبر 1:34 صباحًا بموافقته · ⏳ الصفحة والدومين و`sahl-app-v96.zip` مستنيين رفعه · ⏳ زرار الشات بعد التجربة على الحي
 
 - **صفحة العميل** `returns-site/` ← Cloudflare **Pages** على `returns.3ataba.com` (صفحات EasyOrders محرر نص بس، مفيهاش فورم). بتكلم `return-form` بس، والـ`_headers` فيها CSP. `window.__RETURNS_MOCK` للمعاينة بس.
 - **Edge Function** `return-form` (`verify_jwt: false` — صفحة عامة): check / upload / submit · توكن HMAC ساعتين مشتق من مفتاح السيرفر (من غير secret جديد) · نوع الملف بيتقري من البايتات · CORS للصفحة بس.
-- **Migration** `20261230000000_return_requests.sql`: `return_requests` · `return_request_files` · `return_request_log` · `return_uploads` · `return_form_hits` · bucket خاص `return-media` (50 ميجا للملف = محتاج **Pro**) · طلب واحد شغّال لكل أوردر (الملغي بيفتح الرقم تاني).
+- **Migration** `20261229233315_return_requests.sql`: `return_requests` · `return_request_files` · `return_request_log` · `return_uploads` · `return_form_hits` · bucket خاص `return-media` (50 ميجا للملف = محتاج **Pro**) · طلب واحد شغّال لكل أوردر (الملغي بيفتح الرقم تاني).
 - 🔴 **الخصوصية:** موبايل غلط = نفس رد «أوردر مش موجود» بالحرف، حتى لو عليه طلب. والسقف: 10 محاولات غلط في الساعة للموبايل وللأوردر · 30 كل ربع ساعة للـIP (hash بس).
 - **التاب** `app/js/returns/returns.js` + `css/23-returns.css` + route `returns`. القواعد كلها في `return_request_set` (سبب مع الرفض · مفيش «خلص» قبل الفحص · الأدمن بس بيفتح المقفول) والواجهة نسخة منها. ⚠️ الزرار مخفي لحد ما الجدول يرد، فرفع الواجهة قبل الـmigration مابيبوّظش حاجة.
 - **الفحص:** `tools/returns-dryrun/` (Postgres محلي + shim): `test-api.mjs` 60 · `tools/test-returns-page.mjs` 26 · `tools/test-returns-tab.mjs` 28 (العميل ← الدالة ← الداتابيز ← سهل ← العميل).
+- **السيرفر على الحي (30 ديسمبر):** migration `20261229233315` (مع فحص رجع لوحده) · `return-form` **v1** · 4 نداءات على الحي بـ`pg_net` ردّوا صح (no_match · bad_phone · توكن غلط = 401 · CORS للصفحة بس) · الجداول فاضية.
+- **الدومين:** 3ataba.com على **GoDaddy** (ماله علاقة بـCloudflare — كلام المالك) والـnameservers تفضل هناك: `returns.3ataba.com` بيتضاف Custom domain في مشروع الـPages **الأول**، وبعدها CNAME `returns` ← `<project>.pages.dev` في GoDaddy.
 - **ترتيب النشر:** migration ← `return-form` ← الصفحة والدومين (CNAME) ← `sahl-app-v96.zip` ← تجربة بأوردر تجربة ← زرار الشات + اسمه في `ai_settings.facts.skip_cards` ← لينك في صفحة السياسة.
-- **الرجوع:** الواجهة = `sahl-app-v95.zip` · الصفحة = احذف الدومين من مشروع الـPages · الدالة = احذفها · الجداول تفضل (مابتلمسش `orders`).
+- **الرجوع:** الواجهة = `sahl-app-v95.zip` · الصفحة = احذف الدومين من مشروع الـPages · الدالة = احذفها · الجداول تفضل (مابتلمسش `orders`)، ولو لازم تتشال: `alter publication supabase_realtime drop table return_requests` ← drop للـview والدوال `return_*` والجداول الخمسة ← policy `return_media_read` والـbucket بعد ما يفضى.
 
 ## 🟡 17 ديسمبر — سحب «نسبة استلام العميل» وقف (بوسطة غيّرت الرد ثم `429`) — ✅ الإصلاح على الحي (14:47–14:57) · ✅ v95 على الحي · ✅ الكود على origin · 🔴 بوسطة لسه `429` (محاولة يدوية 15:58) · ⏳ أول محاولة أوتوماتيك 18 ديسمبر 11:07
 

@@ -400,6 +400,13 @@ CONTRACTS = [
      and "if (e1 && hasDetail) await admin.from(\"ship_rank_runs\").insert(row);" in s),
     ("ship-rank-sync", u"v5: sample (dry_run) من غير أي حقل تليفون",
      lambda s: "if (/phone|mobile|msisdn/i.test(k)) continue;" in s and "if (dry && r.sample?.length && !detail.sample) detail.sample = r.sample;" in s),
+    # ── طلبات الاستبدال والاسترجاع — صفحة عامة من غير لوجين (30 ديسمبر — v96) ──
+    ("return-form", u"التوكن بيطلع بعد مطابقة الموبايل بس (state = open) ورقم الأوردر الداخلي مابيخرجش",
+     lambda s: 'if (r.ok && r.state === "open")' in s and "delete r.order_id" in s),
+    ("return-form", u"الرفع والتسجيل بالتوكن الموقّع بس — الأوردر عمره ما بيتقري من جسم الطلب",
+     lambda s: "p_order_id: t.o" in s and "crypto.subtle.verify" in s and "b.order_id" not in s),
+    ("return-form", u"أول بايتات الملف بتتفحص قبل التسجيل · CORS لدومين الصفحة بس",
+     lambda s: s.index("sniff(x) !== f.kind") < s.index('"return_form_submit"') and '"Access-Control-Allow-Origin": "*"' not in s),
     # ── «المندوب في الطريق» — قالب واتساب أوتوماتيك على مسح 94 (11 أكتوبر) ──
     ("wa-ofd-notify", u"service/diag بس — مفيش مسار للموظف",
      lambda s: "token === SERVICE_ROLE_KEY" in s and '"jt_diag_token"' in s and "auth.getUser" not in s),
