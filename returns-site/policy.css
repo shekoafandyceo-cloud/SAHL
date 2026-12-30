@@ -50,3 +50,10 @@ details[open] summary::after{top:1.7em;transform:rotate(225deg);}
 .policy footer .btn{display:flex;margin-bottom:12px;color:#fff;font-weight:700;}
 @media (min-width:640px){.policy .card,.sum{padding:26px 28px;}.duo > div + div{padding-inline-start:28px;}}
 @media print{.jump,.btn{display:none !important;}}
+
+.right a{color:var(--navy);font-weight:700;text-underline-offset:3px;}
+.duo p b{font-weight:700;}
+.policy table{width:100%;margin:0 0 14px;border-collapse:collapse;}
+.policy thead th{padding:0 0 9px;color:var(--gray);font-size:.86rem;font-weight:600;text-align:start;}
+.policy tbody th,.policy td{width:50%;padding:12px 0;border-top:2px solid var(--cloud);font-size:.95rem;line-height:1.6;text-align:start;vertical-align:top;}
+.policy tbody th{padding-inline-end:14px;font-weight:700;}
