@@ -1,0 +1,52 @@
+/* صفحة السياسة — بتكمّل style.css (الألوان والخط والكروت من هناك) */
+html{scroll-behavior:smooth;}
+.policy .top{padding-bottom:78px;}
+.policy .top p{max-width:34em;margin:6px auto 0;}
+.policy main{max-width:760px;margin-top:-52px;}
+.policy .card{padding:22px 20px;scroll-margin-top:14px;}
+.policy .card h2{margin-bottom:10px;font-size:1.2rem;}
+.policy .card p{margin:0 0 10px;}
+.policy .card > :last-child{margin-bottom:0;}
+.policy .card a{color:var(--blue-d);font-weight:600;text-underline-offset:3px;}
+
+.sum{padding:20px;background:#fff;border-radius:22px;box-shadow:0 8px 22px rgba(11,19,43,.10);}
+.duo{display:grid;grid-template-columns:1fr 1fr;}
+.duo > div + div{padding-inline-start:18px;border-inline-start:2px solid var(--line);}
+.duo > div:first-child{padding-inline-end:14px;}
+.duo h2{margin:0;font-size:1rem;line-height:1.55;}
+.duo p{margin:0;font-size:.95rem;line-height:1.65;}
+.duo .days{margin:4px 0 2px;font-size:1.15rem;font-weight:700;color:var(--blue-d);}
+.duo .days b{font-size:2.9rem;font-weight:800;line-height:1.15;}
+.right{margin:18px 0 16px;padding:11px 14px;border-radius:12px;background:#fff7d1;color:#4d3f00;}
+
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 4px;}
+.jump a{padding:9px 14px;border:2px solid var(--line);border-radius:99px;background:#fff;color:var(--navy);font-size:.9rem;font-weight:600;text-decoration:none;}
+.jump a:hover{border-color:var(--blue-d);color:var(--blue-d);}
+
+.policy ul,.policy ol{margin:0 0 14px;padding:0;list-style:none;}
+.policy li{position:relative;margin-bottom:9px;}
+.policy ul li{padding-inline-start:22px;}
+.policy ul li::before{content:'';position:absolute;inset-inline-start:2px;top:.62em;width:9px;height:9px;border-radius:50%;background:var(--blue);}
+#no li::before{background:var(--red);}
+.policy ol{counter-reset:n;}
+.policy ol li{min-height:32px;margin-bottom:14px;padding-inline-start:46px;counter-increment:n;}
+.policy ol li::before{content:counter(n);position:absolute;inset-inline-start:0;top:-1px;width:32px;height:32px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;line-height:32px;text-align:center;}
+.key{padding:12px 15px;border-radius:14px;background:var(--cloud);font-weight:600;}
+.policy .card .key.first{margin-bottom:6px;}
+
+dl{margin:0 0 14px;}
+dl div{padding:13px 0;border-bottom:2px solid var(--cloud);}
+dt{font-weight:700;}
+dd{margin:0;}
+
+details{border-bottom:2px solid var(--cloud);}
+details:last-child{border-bottom:0;}
+summary{position:relative;padding:14px 0;padding-inline-end:34px;font-weight:600;cursor:pointer;list-style:none;}
+summary::-webkit-details-marker{display:none;}
+summary::after{content:'';position:absolute;inset-inline-end:8px;top:1.45em;width:9px;height:9px;border:solid var(--blue-d);border-width:0 3px 3px 0;transform:rotate(45deg);}
+details[open] summary::after{top:1.7em;transform:rotate(225deg);}
+.policy details p{margin:0 0 16px;}
+
+.policy footer .btn{display:flex;margin-bottom:12px;color:#fff;font-weight:700;}
+@media (min-width:640px){.policy .card,.sum{padding:26px 28px;}.duo > div + div{padding-inline-start:28px;}}
+@media print{.jump,.btn{display:none !important;}}
