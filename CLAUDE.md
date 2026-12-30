@@ -77,12 +77,12 @@
 (وقت التسجيل كان `logistics/trace` بيرجّع `details: []` للخمسة — يعني الصمت
 ساعتها كان معناه «مفيش مسح اتعمل لسه» مش «التسجيل فشل». الفرق ده اتقاس مش اتفترض.)
 
-## ⏳ v97 — 🚚 شحنة الاستبدال (J&T) والاسترجاع (Bosta) من الطلب نفسه (30 ديسمبر — طلب المالك) · ⏳ **مش على الحي**: مستنية موافقته على الشكل ونتيجة التجربة
+## ✅ v97 — 🚚 شحنة الاستبدال (J&T) والاسترجاع (Bosta) من الطلب نفسه (30 ديسمبر — طلب المالك) · ✅ **على الحي 31 ديسمبر ~1:40 صباحًا القاهرة بموافقته («انشر»)**: migration `20261230232102` · `return-ship` v1 · `jt-ship` v10 · cron `sahl-return-ship-sync` (`11,41`) · `sahl-app-v97.zip` من Cloudflare (الرجوع: نسخة `309167a7` = v96). ⏳ أول شحنة حقيقية لسه
 
 - **استبدال:** أوردر `exchange_of` بيتشحن `expressType: "EX"` (`jt-ship` v10) = بوليصتين: `billCode` (الجديد) + `backBillCode` (القديم، COD صفر). `exdrDescription` إجباري. سعر الراجعة = **نص** الخارجة (اتقاس). الطباعة = PDF بتاع J&T نفسه (`return-ship` ← `awb`)، مش القالب بتاعنا.
 - 🔴 **J&T بتقبل نفس `txlogisticId` مرتين مع EX** (اتقاس في الـsandbox): القفل عندنا (compare-and-set على `jt_ship_attempted_at`). و🔴 **Deno بيعيد إرسال الـPOST لوحده** على اتصال معاد استخدامه، فالإنشاء بـ`freshFetch`.
-- **استرجاع:** `return-ship` ← Bosta type 25، COD صفر (مابيقبلش تحصيل، فالشحن اللي على العميل بيتحوّل أو يتخصم). المفتاح من `tenants.shipping_api_key`. `uniqueBusinessReference` = id الحجز.
-- **الجدول** `return_shipments`: صف لكل قطعة راجعة، شحنة حيّة واحدة لكل طلب. المزامنة: `return-ship` `sync` بـpg_cron كل 30 دقيقة (`x-diag-token`).
+- **استرجاع:** `return-ship` ← Bosta type 25، COD صفر (مابيقبلش تحصيل، فالشحن اللي على العميل بيتخصم من المبلغ اللي بيتحوّله بعد الفحص — قرار المالك 31 ديسمبر، مابيدفعش قبل المندوب). المفتاح من `tenants.shipping_api_key`. `uniqueBusinessReference` = id الحجز.
+- **الجدول** `return_shipments`: صف لكل قطعة راجعة، شحنة حيّة واحدة لكل طلب. المزامنة: `return-ship` `sync` بـpg_cron كل 30 دقيقة (`x-diag-token`). النشر من الريبو: `deploy/return-ship-v1.js` و`deploy/jt-ship-v10.js` عند الكوميت `01287e91`.
 - 🔴 **المخزون مابيتحركش بحالة شركة الشحن**: سكان عبدالله ← `return_item` ← «سليم» (`wh_unknown_in`) أو «فيه عيب» (`wh_return_damaged`، علامة بس).
 - **الواجهة:** `js/returns/ship-back.js` · `js/orders/exchange-awb.js` · `js/core/edge.js` + تعديل `returns.js` · `ship.js` · `order-form.js` · `awb.js` · السكانر.
 - **«➕ طلب جديد» (31 ديسمبر، سؤال المالك):** الموظف بيكتب رقم الأوردر بس (`js/returns/new-request.js` ← `return_staff_find` / `return_staff_open`)، من التاب أو من زرار «استبدال أو استرجاع» جوّه الأوردر اللي اتسلّم. اتسلّم بس · طلب واحد لكل أوردر · «عدّى المدة» · `source = staff` واسم الموظف · «📷 من غير صور» (مفيش رفع صور من الفورم ده لسه). «افتحه ووافق عليه» بيفتح الخطوة الجاية لوحده.

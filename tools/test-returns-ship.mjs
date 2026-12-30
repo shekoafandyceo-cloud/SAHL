@@ -51,7 +51,7 @@ console.log('1) استرجاع: اطلب مندوب Bosta');
 let p = await open('/returns'); await p.waitForSelector('#rt-chips .jx-chip'); await stage(p, 'approved');
 ok(await card(p, '90001').locator('[data-rt="pickup"]').count() === 1 && await card(p, '90002').locator('[data-rt="pickup"]').count() === 0, 'الزرار على الاسترجاع بس'); await shot(p, '1-card');
 await card(p, '90001').locator('[data-rt="pickup"]').click(); await p.waitForFunction(() => /111|112/.test(document.querySelector('#sb-fee').textContent));
-let fee = await p.locator('#sb-fee').innerText(); ok(/حوالي 112 ج/.test(fee) && /50 رايح \+ 112 راجع = 162 ج/.test(fee) && /يتخصم من فلوسه/.test(fee), 'السعر من Bosta، والشحن رايح جاي على العميل بالرقم', fee);
+let fee = await p.locator('#sb-fee').innerText(); ok(/حوالي 112 ج/.test(fee) && /50 رايح \+ 112 راجع = 162 ج/.test(fee) && /مابيدفعش حاجة دلوقتي، بيتخصم من فلوسه لما نحوّلها بعد الفحص/.test(fee) && !/يحوّله/.test(fee), 'السعر من Bosta، والشحن رايح جاي على العميل بالرقم', fee);
 ok(/النهض/.test(await v(p, '#sb-dist')) && /شارع 9/.test(await v(p, '#sb-addr')) && /سلم/.test(await v(p, '#sb-items')) && /162 جنيه/.test(await v(p, '#sb-pub')), 'المنطقة والعنوان والمنتج ورسالة العميل جاهزين'); await shot(p, '2-pickup');
 await p.fill('#sb-dist', 'منطقة من دماغي'); await p.click('#sb-go'); ok(/من القايمة/.test(await p.locator('#sb-err').innerText()) && !(await log()).bosta.length, 'منطقة مكتوبة بالإيد مابتتبعتش');
 await p.selectOption('#sb-city', 'GIZ').catch(async () => p.selectOption('#sb-city', { index: 2 })); await p.waitForFunction(() => !document.querySelector('#sb-go').disabled); ok(await v(p, '#sb-dist') !== 'منطقة من دماغي', 'تغيير المحافظة بيفضّي المنطقة');

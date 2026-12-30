@@ -312,7 +312,7 @@ export function rtSave(r, to){
     ? '\n⚠️ فيه شحنة ' + (lv.carrier === 'jt' ? 'J&T' : 'Bosta') + ' لسه شغالة' + (lv.tracking_no ? ' (' + lv.tracking_no + ')' : '') + '. إلغاءها بيتعمل من موقعهم، الزرار ده مابيلغيهاش.' : '';
   if(to === 'done' || to === 'rejected' || to === 'cancelled' || warn){
     showModal({ icon: to === 'done' ? '🏁' : '⚠️', title: rtActLabel(to, r.kind, r.status) + ' · أوردر #' + r.order_uid,
-      sub: to === 'done' ? (r.kind === 'return' ? 'أكّد إن المبلغ اتحوّل للعميل فعلًا. هيشوف «فلوسك رجعت».' : 'أكّد إن المنتج البديل وصل للعميل. هيشوف «الاستبدال تم».')
+      sub: to === 'done' ? (r.kind === 'return' ? 'أكّد إن المبلغ اتحوّل للعميل فعلًا' + (r.reason === 'defect' ? '' : ' بعد خصم الشحن رايح جاي') + '. هيشوف «فلوسك رجعت».' : 'أكّد إن المنتج البديل وصل للعميل. هيشوف «الاستبدال تم».')
         : to === 'rejected' ? 'العميل هيشوف الرفض والسبب: «' + v.pub + '»' : to === 'cancelled' ? 'العميل هيقدر يقدّم طلب جديد على نفس الأوردر.' + warn : 'الطلب هيرجع «اتوافق عليه».' + warn,
       okLabel: 'تأكيد', okColor: to === 'done' || to === 'approved' ? null : 'var(--red)', onOk: go });
     return;
