@@ -1,0 +1,17 @@
+<script>
+/* returns policy link -> new page */
+(function(){
+  var to="https://returns.3ataba.com/policy",push=history.pushState;
+  function old(p){return /^\/pages\/refund-policy\/?$/.test(p||"");}
+  if(old(location.pathname)){location.replace(to);return;}
+  document.addEventListener("click",function(e){
+    if(e.button||e.metaKey||e.ctrlKey||e.shiftKey)return;
+    var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;
+    if(a&&a.hostname===location.hostname&&old(a.pathname)){e.preventDefault();e.stopPropagation();location.href=to;}
+  },true);
+  history.pushState=function(s,t,u){
+    try{if(u&&old(new URL(u,location.href).pathname)){location.href=to;return;}}catch(x){}
+    return push.apply(this,arguments);
+  };
+})();
+</script>
