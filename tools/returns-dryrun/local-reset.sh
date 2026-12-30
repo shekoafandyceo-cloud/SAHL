@@ -8,5 +8,5 @@ psql -qXv ON_ERROR_STOP=1 -d returns_dry -f "$D/local-setup.sql"
 psql -qXv ON_ERROR_STOP=1 -1 -d returns_dry -f "$M/20261229233315_return_requests.sql"
 psql -qXv ON_ERROR_STOP=1 -d returns_dry -f "$D/local-setup-ship.sql"
 python3 "$D/extract-functions.py" | psql -qXv ON_ERROR_STOP=1 -d returns_dry -f -
-psql -qXv ON_ERROR_STOP=1 -1 -d returns_dry -f "$M/20261231090000_return_shipments.sql"
+psql -qXv ON_ERROR_STOP=1 -1 -d returns_dry -f "$M/20261230232102_return_shipments.sql"
 echo "✓ returns_dry جاهزة"
