@@ -256,12 +256,12 @@ function ofRefreshTotals(){
       return;
     }
     if(!c.items.length && !c.sum){ el.textContent = 'قيمة الراجع ' + num(credit) + ' ج. اختار المنتج الجديد وسعره عشان التحصيل يتحسب'
-      + (ofState.ship ? '، وهيتزوّد عليه شحن رايح جاي حوالي ' + num(ofState.ship) + ' ج (السبب «مش مناسب»)' : '') + '.'; if(!ofState.codTouched) $id('of-cod').value = ''; return; }
+      + (ofState.ship ? '، وهيتزوّد عليه شحن واحد حوالي ' + num(ofState.ship) + ' ج (السبب «مش مناسب»)' : '') + '.'; if(!ofState.codTouched) $id('of-cod').value = ''; return; }
     var raw = Math.round((c.sum - credit) * 100) / 100;
-    var ship = ofState.ship || 0;                          // (v97) شحن رايح جاي على العميل بيتجمع على الفرق
+    var ship = ofState.ship || 0;                          // (v98) شحن واحد على العميل بيتجمع على الفرق
     var diff = Math.max(0, Math.round((raw + ship) * 100) / 100);
     el.textContent = 'سعر المنتجات الجديدة ' + num(c.sum) + ' ج − قيمة الراجع ' + num(credit) + ' ج = فرق ' + num(Math.max(0, raw)) + ' ج'
-      + (ship ? '\n🚚 السبب «مش مناسب»: شحن رايح جاي على العميل حوالي ' + num(ship) + ' ج، والتحصيل ' + num(diff) + ' ج' : '')
+      + (ship ? '\n🚚 السبب «مش مناسب»: شحن واحد على العميل حوالي ' + num(ship) + ' ج، والتحصيل ' + num(diff) + ' ج' : '')
       + (raw < 0 && ship ? (raw + ship < 0 ? '\n↩️ والعميل ليه ' + num(-(raw + ship)) + ' ج بعد خصم الشحن، بيترجعوله بره السيستم' : '')
         : raw < 0 ? '\n↩️ العميل ليه ' + num(-raw) + ' ج — بيترجعوله بره السيستم (التحصيل صفر)' : '');
     if(!ofState.codTouched) $id('of-cod').value = String(diff);
@@ -301,8 +301,8 @@ async function ofFillAddress(o){
   citySel.onchange = fillAreas;
 }
 
-// (v97) الاستبدال مفتوح من طلب العميل وسببه «مش مناسب» = الشحن رايح جاي عليه: الخارجة + الراجعة (نص الخارجة عند J&T — اتقاس)
-export function ofReqShip(q){ return q && q.reason && q.reason !== 'defect' && q.freight > 0 ? Math.round(q.freight * 1.5) : 0; }
+// (v98 — قرار المالك 31 ديسمبر) الاستبدال «مش مناسب» = **شحن واحد** على العميل (اللي J&T خدته على الأوردر الأصلي)، مش رايح جاي. نص الخارجة بتاع الراجعة علينا
+export function ofReqShip(q){ return q && q.reason && q.reason !== 'defect' && q.freight > 0 ? Math.round(q.freight) : 0; }
 
 // opts: { mode:'new' } أو { mode:'exchange', order: <الأوردر الأصلي كامل> }
 export function openOrderForm(opts){

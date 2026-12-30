@@ -12,7 +12,7 @@ import { tourActive } from '../tour/tour.js';
 var ERR = {
   not_allowed: 'حسابك مش مفعّل على متجر', bad_order: 'اكتب رقم الأوردر', not_found: 'مفيش أوردر بالرقم ده. راجع الرقم',
   not_delivered: 'الأوردر ده لسه مااتسلّمش', exists: 'الأوردر ده عليه طلب شغال بالفعل', need_note: 'اكتب العميل قال إيه (كلمتين كفاية)',
-  bad_kind: 'اختار استبدال ولا استرجاع', bad_reason: 'اختار السبب', bad_phone: 'موبايل العميل في الأوردر مش رقم مصري صالح. صلّحه الأول'
+  bad_kind: 'اختار استبدال ولا استرجاع', bad_reason: 'اختار السبب', late: 'المنتج السليم آخره 14 يوم من الاستلام، فالطلب مرفوض', bad_phone: 'موبايل العميل في الأوردر مش رقم مصري صالح. صلّحه الأول'
 };
 var WHY = {
   not_shipped: 'الأوردر ده لسه مااتشحنش. عدّله أو الغيه من الأوردر نفسه', cancelled: 'الأوردر ده ملغي', returned: 'الأوردر ده رجع خلاص',
@@ -37,7 +37,7 @@ function el(){
     + '<div id="nr-order" aria-live="polite"></div>'
     + '<div id="nr-rest" style="display:none">'
     + '<div class="nr-q">العميل عايز إيه؟</div><div class="nr-opts">' + radio('nr-kind', 'exchange', '🔁 استبدال', 'المندوب يسلّم الجديد وياخد القديم') + radio('nr-kind', 'return', '↩️ استرجاع', 'المندوب ياخد المنتج، والفلوس ترجع بعد الفحص') + '</div>'
-    + '<div class="nr-q">ليه؟</div><div class="nr-opts">' + radio('nr-reason', 'defect', 'عيب أو غلط مننا', 'الشحن علينا') + radio('nr-reason', 'not_suitable', 'سليم بس مش مناسب', 'الشحن رايح جاي على العميل') + '</div>'
+    + '<div class="nr-q">ليه؟</div><div class="nr-opts">' + radio('nr-reason', 'defect', 'عيب أو غلط مننا', 'الشحن علينا') + radio('nr-reason', 'not_suitable', 'سليم بس مش مناسب', '<i id="nr-ns">الشحن على العميل</i>') + '</div>'
     + '<div class="nr-late" id="nr-late" style="display:none"></div>'
     + '<label class="jt-note-lbl">العميل قال إيه؟<textarea class="fsel" id="nr-note" rows="2" maxlength="1500" placeholder="مثال: رجل السلم معووجة"></textarea></label>'
     + '<div class="jx-muted nr-pics">📷 الطلب هيتعلّم «من غير صور». اطلبها من العميل على الشات قبل ما توافق.</div></div>'
@@ -66,7 +66,10 @@ function reset(){ st.order = null; $id('nr-order').innerHTML = ''; $id('nr-rest'
 function late(){
   var o = st && st.order, r = val('nr-reason'), on = !!o && nrLate(o.days, r);
   $id('nr-late').style.display = on ? '' : 'none';
-  if(on) $id('nr-late').textContent = '⏰ الأوردر اتسلّم من ' + days(o.days) + '، والسياسة ' + (r === 'defect' ? '30' : '14') + ' يوم للسبب ده. تقدر تكمّل لو قررتوا تساعدوه.';
+  var no = on && r !== 'defect', k = val('nr-kind');      // (v98) سليم بعد 14 يوم = مرفوض من الأول (السيرفر بيمنعه برضه)
+  if(on) $id('nr-late').textContent = '⏰ الأوردر اتسلّم من ' + days(o.days) + (no ? '. المنتج السليم آخره 14 يوم، فالطلب مرفوض ومش هيتفتح.' : '، والسياسة 30 يوم للعيب. تقدر تكمّل لو قررتوا تساعدوه.');
+  $id('nr-late').classList.toggle('no', no); if(st && !st.busy) btns(!!o && !no);
+  $id('nr-ns').textContent = k === 'exchange' ? 'شحن واحد على العميل' : k === 'return' ? 'الشحن رايح جاي على العميل' : 'الشحن على العميل';
 }
 
 // opts.uid: جاي من نافذة الأوردر

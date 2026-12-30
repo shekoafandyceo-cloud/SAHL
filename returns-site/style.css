@@ -44,6 +44,8 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .picked .link{color:#8fd6ff;}
 .note{margin:0 0 18px;padding:11px 14px;border-radius:12px;background:#fff7d1;color:#4d3f00;font-size:.92rem;}
 fieldset .note{margin:10px 0 0;}
+.note.no{background:#ffe3e3;color:#7a0b0b;font-weight:700;}
+.pick i{font-style:normal;}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .pick{position:relative;display:block;margin:0 0 10px;padding:13px 44px 13px 12px;border:2px solid var(--line);border-radius:16px;cursor:pointer;}
 .two .pick{margin:0;}

@@ -203,14 +203,19 @@ function rtRender(force){
   rtSign(rows);
 }
 
+// (v98) قال «عيب» بعد 14 يوم: السليم في الوقت ده مرفوض، فالفريق يتأكد من العيب الأول
+export function rtOver14(r){
+  if(r.reason !== 'defect' || !r.delivered_at || ['new', 'review', 'need_info'].indexOf(r.status) < 0) return false;
+  return (new Date(r.created_at) - new Date(r.delivered_at)) / 86400000 > 14;
+}
 function rtCard(r, now){
   var st = RT_ST[r.status] || { t: r.status, c: 'gray' }, closed = !RT_NEXT[r.status], d = rtDays(r.created_at, closed && r.closed_at ? r.closed_at : now);
   var slow = !closed && (r.status === 'new' ? d >= 1 : d >= 7), left = rtRefundLeft(r, now), paid = r.jt_cod_amount != null ? r.jt_cod_amount : r.total_cost;
   var pills = '<span class="rt-pill k-' + r.kind + '">' + (r.kind === 'exchange' ? '🔁 استبدال' : '↩️ استرجاع') + '</span>'
-    + '<span class="rt-pill">' + (r.reason === 'defect' ? (r.source === 'staff' ? '' : 'العميل بيقول: ') + 'عيب أو غلط مننا · الشحن علينا' : 'سليم بس مش مناسب · الشحن على العميل') + '</span>'
+    + '<span class="rt-pill">' + (r.reason === 'defect' ? (r.source === 'staff' ? '' : 'العميل بيقول: ') + 'عيب أو غلط مننا · الشحن علينا' : 'سليم بس مش مناسب · ' + (r.kind === 'exchange' ? 'شحن واحد على العميل' : 'الشحن رايح جاي على العميل')) + '</span>'
     + (r.source === 'staff' ? '<span class="rt-pill">✍️ فتحه ' + esc(r.created_by_name || 'موظف') + '</span>' : '')
     + (!(r.files || []).length ? '<span class="rt-pill warn">📷 من غير صور</span>' : '')
-    + (r.late ? '<span class="rt-pill warn">⏰ عدّى المدة</span>' : '')
+    + (r.late ? '<span class="rt-pill warn">⏰ عدّى المدة</span>' : rtOver14(r) ? '<span class="rt-pill warn">⏰ عدّى 14 يوم: لو المنتج طلع سليم، ارفضه</span>' : '')
     + (!r.delivered_at ? '<span class="rt-pill warn">📍 مكانش متسجّل إنه اتسلّم وقت الطلب</span>' : '')
     + (left != null ? '<span class="rt-pill' + (left <= 2 ? ' bad' : '') + '">💸 ' + (left > 0 ? 'باقي ' + rtDaysTxt(left) + ' على آخر ميعاد لرد الفلوس' : left === 0 ? 'آخر ميعاد لرد الفلوس النهارده' : 'ميعاد رد الفلوس عدّى من ' + rtDaysTxt(-left)) + '</span>' : '');
   var ex = (r.exchange_orders || []).map(function(e){ return '<button type="button" class="jx-link" data-rt="open-ex" data-oid="' + esc(e.id) + '">🔁 أوردر الاستبدال #' + esc(e.uid) + '</button> <span class="jx-muted">' + esc(statusLabel(e.status)) + (!e.tracking_no && !rtDead(e.status) ? ' · لسه ماتشحنش، افتحه ودوس «🚚 شحن J&T»' : '') + '</span>'

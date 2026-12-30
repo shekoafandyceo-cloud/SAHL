@@ -19,6 +19,7 @@ const ERR = {
   files_missing: 'فيه ملف ما اترفعش كامل. اضغط «ابعت الطلب» تاني.',
   bad_files: 'فيه ملف مش مقبول. جرّب صورة أو فيديو تاني.',
   bad_description: 'اكتب وصف للمشكلة، 10 حروف على الأقل.',
+  late: 'المنتج السليم آخره 14 يوم من الاستلام، فمش هينفع نقبل الطلب.',
   blocked: 'الأوردر ده مش متاح عليه طلب دلوقتي. كلمنا على واتساب.'
 };
 const BLOCKED = {
@@ -31,13 +32,13 @@ const ST = {
   new: { t: 'استلمنا طلبك', d: 'هنراجعه ونرد عليك في مواعيد العمل.', step: 0 },
   review: { t: 'بنراجع طلبك', d: 'بنشوف الصور والفيديو دلوقتي.', step: 1 },
   need_info: { t: 'محتاجين منك حاجة', d: 'اقرا الرسالة اللي تحت وابعتلنا على واتساب عشان نكمّل.', step: 1 },
-  approved: { t: 'وافقنا على طلبك', d: 'هنتفق معاك على ميعاد المندوب.', step: 2 },
-  pickup: { t: 'المندوب جاي يستلم المنتج', d: 'جهّز المنتج بكل القطع اللي معاه ومتغلّف كويس.', step: 3 },
-  inspect: { t: 'المنتج وصلنا وبنفحصه', d: { exchange: 'بعد الفحص بنكمّل الاستبدال.', return: 'بعد الفحص بنرجّع فلوسك، خلال 7 أيام بحد أقصى من وصول المنتج.' }, step: 3 },
+  approved: { t: 'وافقنا على طلبك', d: { exchange: 'هنجهّز المنتج البديل ونبعته ليك.', return: 'هنتفق معاك على ميعاد المندوب.' }, step: 2 },
+  pickup: { t: { exchange: 'المنتج البديل في الطريق ليك', return: 'المندوب جاي يستلم المنتج' }, d: { exchange: 'جهّز المنتج القديم بكل قطعه، في كرتونة سليمة ومش مقطوعة. المندوب هياخده وهو بيسلّمك البديل.', return: 'جهّز المنتج بكل القطع اللي معاه، في كرتونة سليمة ومش مقطوعة.' }, step: 3 },
+  inspect: { t: { exchange: 'المنتج القديم وصلنا وبنفحصه', return: 'المنتج وصلنا وبنفحصه' }, d: { exchange: 'هنكلمك لو فيه أي ملاحظة عليه.', return: 'بعد الفحص بنرجّع فلوسك، خلال 7 أيام بحد أقصى من وصول المنتج.' }, step: 3 },
   done: { t: { exchange: 'الاستبدال تم', return: 'فلوسك رجعت' }, d: 'شكرًا إنك تعاملت مع عتبة.', step: 5 },
   rejected: { t: 'الطلب ما اتقبلش', d: 'السبب مكتوب تحت. ولو عندك سؤال، كلمنا على واتساب.', step: -1 }
 };
-const STEPS = ['استلمنا الطلب', 'المراجعة', 'الموافقة', 'استلام المنتج وفحصه'];
+const STEPS = ['استلمنا الطلب', 'المراجعة', 'الموافقة', { exchange: 'توصيل البديل واستلام القديم', return: 'استلام المنتج وفحصه' }];
 
 let tab = 'new', found = null, busy = false, imgs = [], vid = null, seq = 0;
 
@@ -148,7 +149,7 @@ function renderState(r, fresh) {
     [...STEPS, pick(ST.done.t, q.kind)].forEach((t, i) => {
       const n = i === 4 ? 5 : i, li = el('li', st.step > n || q.status === 'done' ? 'ok' : st.step === n ? 'now' : '');
       if (st.step === n && q.status !== 'done') li.setAttribute('aria-current', 'step');
-      li.append(el('b', '', t)); if (at[n] && (st.step >= n)) li.append(el('small', '', day(at[n]))); ol.append(li);
+      li.append(el('b', '', pick(t, q.kind))); if (at[n] && (st.step >= n)) li.append(el('small', '', day(at[n]))); ol.append(li);
     });
     s.append(ol);
   }
@@ -167,10 +168,14 @@ function openForm() {
   lateNote(); show('req'); $('req').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 const val = (n) => { const x = document.querySelector(`input[name=${n}]:checked`); return x ? x.value : ''; };
+// سليم وعدّى 14 يوم من الاستلام = الطلب مرفوض من الأول (السيرفر بيمنعه برضه) — قبل ما العميل يرفع أي حاجة
+const tooLate = () => val('reason') === 'not_suitable' && !!found && found.since_delivery != null && found.since_delivery > 14;
 function lateNote() {
-  const r = val('reason'), max = r === 'defect' ? 30 : 14, n = $('r-late');
-  n.hidden = !(r && found && found.since_delivery != null && found.since_delivery > max);
-  n.textContent = `عدّى ${ago(found ? found.since_delivery : 0)} على الاستلام، والمدة في الحالة دي ${ago(max)}. تقدر تبعت الطلب، وفريقنا هيراجعه ويقولك.`;
+  const r = val('reason'), k = val('kind'), max = r === 'defect' ? 30 : 14, n = $('r-late'), no = tooLate();
+  n.hidden = !(r && found && found.since_delivery != null && found.since_delivery > max); n.classList.toggle('no', no);
+  n.textContent = `عدّى ${ago(found ? found.since_delivery : 0)} على الاستلام، ` + (no ? 'والمنتج السليم آخره 14 يوم، فمش هينفع نقبل الطلب.' : `والمدة في الحالة دي ${ago(max)}. تقدر تبعت الطلب، وفريقنا هيراجعه ويقولك.`);
+  $('req-go').disabled = busy || no;
+  $('ns-ship').textContent = k === 'exchange' ? 'شحن الاستبدال عليك، مرة واحدة.' : k === 'return' ? 'الشحن رايح جاي عليك.' : 'الشحن عليك.';
 }
 
 async function shrink(file) {
@@ -220,7 +225,7 @@ async function onSend(ev) {
   ev.preventDefault(); if (busy || !found) return;
   const kind = val('kind'), reason = val('reason'), description = $('desc').value.trim();
   $('req-msg').textContent = '';
-  mark('f-kind', kind ? '' : 'اختار استبدال ولا استرجاع.'); mark('f-reason', reason ? '' : 'اختار السبب.');
+  mark('f-kind', kind ? '' : 'اختار استبدال ولا استرجاع.'); mark('f-reason', reason ? tooLate() ? ERR.late : '' : 'اختار السبب.');
   mark('f-desc', description.length >= 10 ? '' : ERR.bad_description);
   mark('f-img', imgs.length ? '' : 'لازم صورة واحدة على الأقل.'); mark('f-vid', vid ? '' : 'لازم فيديو للمنتج.');
   const first = $('req').querySelector('.bad');
@@ -249,7 +254,7 @@ async function already(fail) {
 }
 function finish(r) {
   busy = false; $('req-go').disabled = false; $('req-go').textContent = 'ابعت الطلب'; $('up').hidden = true;
-  imgs.forEach((x) => URL.revokeObjectURL(x.url)); imgs = []; drawImages(); dropVideo(); $('req').reset(); found = null;
+  imgs.forEach((x) => URL.revokeObjectURL(x.url)); imgs = []; drawImages(); dropVideo(); $('req').reset(); found = null; lateNote();
   renderState(r, true);
 }
 function prog(p, t) { $('up-bar').style.width = Math.round(p * 100) + '%'; $('up-txt').textContent = t; }
@@ -261,7 +266,7 @@ $('order').addEventListener('input', () => { mark('f-order', ''); $('f-phone').c
 $('phone').addEventListener('input', () => { mark('f-phone', ''); mark('f-order', ''); $('state').hidden = true; });
 $('p-back').onclick = () => { if (!busy) { setTab('new'); $('order').focus(); } };
 document.querySelectorAll('input[name=kind]').forEach((x) => x.addEventListener('change', () => {
-  mark('f-kind', ''); $('desc-hint').textContent = val('kind') === 'exchange' ? 'اكتب إيه اللي حصل، والمقاس أو اللون أو المنتج اللي عايزه بدله.' : 'اكتب إيه اللي حصل بالظبط.';
+  mark('f-kind', ''); lateNote(); $('desc-hint').textContent = val('kind') === 'exchange' ? 'اكتب إيه اللي حصل، والمقاس أو اللون أو المنتج اللي عايزه بدله.' : 'اكتب إيه اللي حصل بالظبط.';
 }));
 document.querySelectorAll('input[name=reason]').forEach((x) => x.addEventListener('change', () => { mark('f-reason', ''); lateNote(); }));
 $('desc').addEventListener('input', () => mark('f-desc', ''));

@@ -20,7 +20,7 @@ const send = async (order, phone, kind, reason, description) => {
 await db.query('delete from return_form_hits; delete from return_requests; delete from return_uploads; delete from storage.objects');
 await db.query(`update orders set customer_name = 'عميل <img src=x id=xss>' where order_uid = '90007'`);
 const r1 = await send('90001', '01000000001', 'exchange', 'defect', 'رجل السلم الخلفية معووجة ومش ثابت على الأرض. عايز واحد بداله.');
-const r2 = await send('90002', '01000000002', 'return', 'not_suitable', 'المقاس كبير على المكان ومحتاج أرجّعه. المنتج سليم زي ما هو.');
+const r2 = await send('90002', '01000000002', 'return', 'defect', 'المنتج وصل فيه كسر في الرجل ومحتاج أرجّعه.');
 ok(r1.ok && r2.ok, 'طلبين دخلوا من صفحة العميل', [r1, r2]);
 await db.query(`update return_requests set created_at = now() - interval '2 days' where order_uid = '90001'`);
 
@@ -55,7 +55,7 @@ await p.click('#nav-returns'); await p.waitForSelector('.rt-card');
 ok(new URL(p.url()).pathname === '/returns' && /الاستبدال والاسترجاع/.test(await p.title()), 'لينك وعنوان لوحدهم', p.url());
 ok((await p.locator('.rt-card .rt-uid').allInnerTexts()).join() === 'أوردر #90001,أوردر #90002', 'الأقدم فوق');
 const c1 = await card(p, '90001').innerText(); ok(/بقاله يومين/.test(c1) && /🔁 استبدال/.test(c1) && /معووجة/.test(c1) && /01000000001/.test(c1), 'الكارت: المدة والنوع والوصف والموبايل', c1);
-ok(/عدّى المدة/.test(await card(p, '90002').innerText()), '20 يوم وسليم = «عدّى المدة»');
+ok(/عدّى 14 يوم: لو المنتج طلع سليم، ارفضه/.test(await card(p, '90002').innerText()) && !/عدّى/.test(await card(p, '90001').innerText()), 'عيب بعد 20 يوم = تنبيه للفريق');
 ok(await card(p, '90001').locator('img[src]').count() === 2 && await card(p, '90001').locator('.rt-vid').count() === 1 && await p.locator('video').count() === 0, 'صورتين وفيديو مابينزلش لوحده');
 await shot(p, 'sahl-list');
 await card(p, '90001').locator('.rt-vid').click(); await p.waitForTimeout(150); ok(await p.locator('.rt-lb video').count() === 1, 'الفيديو بيفتح بضغطة'); await p.keyboard.press('Escape'); ok(await p.locator('.rt-lb').count() === 0, 'Esc بيقفله');

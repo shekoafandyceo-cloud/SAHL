@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const rq = createRequire(process.env.NODE_PKGS || import.meta.url); const { chromium } = rq('playwright'); const pg = rq('pg');
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'returns-site'), SHOTS = process.argv[2];
-const EF = 'http://127.0.0.1:5598', PORT = 5597, REAL = 'https://gdphjfhelxaofugyiknb.supabase.co/functions/v1/return-form';
+const EF = 'http://127.0.0.1:5598', PORT = 5594, REAL = 'https://gdphjfhelxaofugyiknb.supabase.co/functions/v1/return-form';
 const csp = /Content-Security-Policy: (.+)/.exec(fs.readFileSync(SITE + '/_headers', 'utf8'))[1].replace('https://gdphjfhelxaofugyiknb.supabase.co', EF + ' http://127.0.0.1:5599');
 const T = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const srv = http.createServer((q, s) => { let f = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (f === '/') f = '/index.html'; const p = path.join(SITE, f); if (!p.startsWith(SITE) || !fs.existsSync(p)) { s.writeHead(404); return s.end(); } let b = fs.readFileSync(p); if (f === '/app.js') b = b.toString().replace(REAL, EF); s.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain', 'content-security-policy': csp }); s.end(b); }).listen(PORT);
@@ -64,14 +64,14 @@ const upd = (st, days, note, extra = '') => db.query(`update return_requests set
 await db.query(`insert into return_request_log (tenant_id, request_id, to_status) select tenant_id, id, s from return_requests, unnest(array['review','approved','pickup']) s`);
 await upd('pickup', 3, 'المندوب هيعدّي عليك يوم الخميس من 12 لـ 5. خليك جاهز بالسلم وكل القطع.');
 await p.click('#tab-track'); await find('90001', '01000000001'); let s = await txt('#state');
-ok(/بقاله\s*3 أيام/.test(s) && /المندوب جاي/.test(s) && /الخميس/.test(s) && !(await p.locator('#f-order').getAttribute('class')).includes('taken'), 'المتابعة: 3 أيام + الحالة + الرسالة، من غير أحمر', s); await shot('6-track');
+ok(/بقاله\s*3 أيام/.test(s) && /المنتج البديل في الطريق ليك/.test(s) && /الخميس/.test(s) && !(await p.locator('#f-order').getAttribute('class')).includes('taken'), 'المتابعة: 3 أيام + الحالة + الرسالة، من غير أحمر', s); await shot('6-track');
 await upd('rejected', 5, '<img src=x onerror=alert(1)> السلم فيه كسر من الاستخدام', ', closed_at=now()'); await find('90001', '01000000001'); s = await txt('#state');
 ok(/ما اتقبلش/.test(s) && /<img src=x/.test(s) && await p.locator('#state img').count() === 0 && await p.locator('.steps').count() === 0, 'مرفوض بالسبب، والـHTML نص عادي', s); await shot('7-rejected');
 await upd('done', 6, null, ', closed_at=now()'); await find('90001', '01000000001'); s = await txt('#state'); ok(/الاستبدال تم/.test(s) && /خلص في\s*6 أيام/.test(s), 'خلص في 6 أيام', s); await shot('8-done');
 await upd('inspect', 12, null, `, kind='return', closed_at=null`); await find('90001', '01000000001'); s = await txt('#state'); ok(/12 يوم/.test(s) && /7 أيام/.test(s) && /فلوسك رجعت/.test(s), 'استرجاع بيتفحص: وعد الـ7 أيام', s);
 
 console.log('4) المتأخر وعرض 320');
-await p.click('#tab-new'); await find('90002', '01000000002'); await p.click('label:has(input[value=not_suitable])'); ok(/20 يوم/.test(await txt('#r-late')), 'سليم بعد 20 يوم = تنبيه'); await p.click('label:has(input[value=defect])'); ok(!await vis('#r-late'), 'عيب بعد 20 يوم = من غير تنبيه');
+await p.click('#tab-new'); await find('90002', '01000000002'); await p.click('label:has(input[value=not_suitable])'); ok(/20 يوم/.test(await txt('#r-late')) && /مش هينفع نقبل/.test(await txt('#r-late')) && await p.locator('#req-go').isDisabled(), 'سليم بعد 20 يوم = مرفوض وزرار الإرسال مقفول'); await shot('9-late'); await p.click('label:has(input[value=defect])'); ok(!await vis('#r-late') && !await p.locator('#req-go').isDisabled(), 'عيب بعد 20 يوم = مفتوح'); await p.click('label:has(input[value=exchange])'); ok(/مرة واحدة/.test(await txt('#ns-ship')), 'استبدال = شحن واحد'); await p.click('label:has(input[value=return])'); ok(/رايح جاي/.test(await txt('#ns-ship')), 'استرجاع = رايح جاي');
 await p.setViewportSize({ width: 320, height: 640 }); ok(await wide() <= 0, 'موبايل 320'); await p.goto(`http://127.0.0.1:${PORT}/?track`); ok(await p.locator('#tab-track').getAttribute('aria-selected') === 'true', '?track بيفتح المتابعة');
 const real = errs.filter((e) => !/401|429|Failed to load resource/.test(e)); ok(real.length === 0, 'مفيش أخطاء ولا رفض من الـCSP', real);
 console.log(bad ? `\n✗ ${bad} من ${n} وقعوا` : `\n✓ ${n} فحص عدّوا`); await b.close(); srv.close(); await db.end(); process.exit(bad ? 1 : 0);

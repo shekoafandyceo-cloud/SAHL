@@ -58,9 +58,9 @@ ok(r.j.state === 'exists' && r.j.request.status === 'new' && r.j.request.days ==
 await clear(); r = await call({ action: 'check', order: '90001', phone: '01000000009' });
 ok(JSON.stringify(r.j) === JSON.stringify(none.j), 'عليه طلب والموبايل غلط = نفس رد no_match', r.j);
 ok((await call({ action: 'upload', token: T1, files: F })).j.error === 'exists', 'التوكن القديم مابيرفعش تاني');
-r = await full('90002', '01000000002', { reason: 'not_suitable', kind: 'return' }); ok(r.j.ok, 'طلب استرجاع', r.j);
+r = await full('90002', '01000000002', { reason: 'not_suitable', kind: 'return' }); ok(!r.j.ok && r.j.error === 'late', 'سليم بعد 20 يوم = مرفوض من الأول', r.j); r = await full('90002', '01000000002', { reason: 'defect', kind: 'return' }); ok(r.j.ok, 'طلب استرجاع', r.j);
 let rows = (await db.query(`select order_uid, late, delivered_at is not null d, phone from return_requests order by order_uid`)).rows;
-ok(rows[0].late === false && rows[1].late === true && rows[1].phone === '01000000002', '20 يوم والمنتج سليم = متأخر · 3 أيام = لأ', rows);
+ok(rows[0].late === false && rows[1].late === false && rows[1].phone === '01000000002', 'عيب بعد 20 يوم = جوّه الـ30', rows);
 r = await full('90004', '01000000004'); ok(r.j.ok && (await db.query(`select late, delivered_at from return_requests where order_uid='90004'`)).rows[0].delivered_at === null, 'مش متسجّل إنه اتسلّم = بيتسجل ومتعلّم', r.j);
 
 console.log('4) سهل');
