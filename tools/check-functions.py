@@ -407,6 +407,11 @@ CONTRACTS = [
      lambda s: "p_order_id: t.o" in s and "crypto.subtle.verify" in s and "b.order_id" not in s),
     ("return-form", u"أول بايتات الملف بتتفحص قبل التسجيل · CORS لدومين الصفحة بس",
      lambda s: s.index("sniff(x) !== f.kind") < s.index('"return_form_submit"') and '"Access-Control-Allow-Origin": "*"' not in s),
+    # ── الشحنة الراجعة (31 ديسمبر — v97) ──
+    ("return-ship", u"حساب Bosta من الإعدادات للأدمن بس، والرفض قبل أي قراية للمفتاح",
+     lambda s: s.index('if (caller.role !== "admin")') < s.index('if (action === "account_status")') and "last4" not in s and "console." not in s),
+    ("return-ship", u"المندوب: COD من buildCrp، والإنشاء بـfreshFetch (Deno بيعيد الـPOST)، والحجز قبل النداء",
+     lambda s: "fresh: true" in s and s.index('"return_ship_claim"') < s.index('"/deliveries?apiVersion=1"')),
     # ── «المندوب في الطريق» — قالب واتساب أوتوماتيك على مسح 94 (11 أكتوبر) ──
     ("wa-ofd-notify", u"service/diag بس — مفيش مسار للموظف",
      lambda s: "token === SERVICE_ROLE_KEY" in s and '"jt_diag_token"' in s and "auth.getUser" not in s),

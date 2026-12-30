@@ -137,7 +137,7 @@ var WH_TEXT = {
   has_order:                 ['⛔ البوليصة دي ليها أوردر', 'اضربها عادي بالسكانر.'],
   bad_product:               ['⛔ المنتج ده مش موجود في المخزون', 'هات القايمة تاني واختار.'],
   ambiguous:                 ['⛔ الرقم ده على أكتر من أوردر', 'اسأل الأدمن.'],
-  legacy_code:               ['⛔ ده كود شركة الشحن القديمة', 'السكانر للبوالص J&T بس.'],
+  legacy_code:               ['⛔ الرقم ده مش بوليصة J&T ولا شحنة راجعة متسجلة', 'لو ده مرتجع من Bosta: اتأكد إن مندوبه اتطلب من سهل، أو قول للأدمن.'],
   product_barcode:           ['⛔ ده باركود منتج مش بوليصة', 'اضرب الباركود اللي على البوليصة.'],
   bad_code:                  ['⛔ الكود مش مفهوم', 'اضرب تاني — أو اكتب آخر أرقام البوليصة.'],
   sandbox_code:              ['⛔ ده كود تجريبي مش بوليصة حقيقية', ''],
@@ -652,7 +652,24 @@ export function whSubmit(buf, txt, scanned){
 }
 
 // ── الكتابة بالإيد: آخر أرقام البوليصة أو رقم الأوردر ───────────────
-function whLookup(q){
+// (v97) الشحنة الراجعة مالهاش أوردر برقمها، ورقم Bosta 8 لـ10 أرقام: أقل من 10 السكانر بيتحسب «كتابة بالإيد» (looksScanned)
+// فبيوصل هنا. بندوّر في الشحنات الراجعة قبل ما نقول «مفيش بوليصة»: رقم كامل أو واحدة بس = بتتسجّل زي ما اتضربت.
+function whLookupBack(q, gen){
+  var d = String(q).replace(/\D/g, '');
+  if(!/^\d{5,12}$/.test(d)){ whLookup(q, true); return; }
+  Promise.resolve(sb.from('return_shipments').select('tracking_no,order_uid,items').eq('tenant_id', currentTenantId).like('tracking_no', '%' + d).limit(6)).then(function(r){
+    if(gen !== whCardGen) return;
+    var rows = (r && !r.error && r.data) || [], full = rows.filter(function(x){ return x.tracking_no === d; });
+    if(full.length) rows = full;
+    if(rows.length === 1){ unlockAudio(); whEnqueue(rows[0].tracking_no, { src: 'manual', raw: 'typed:' + d.slice(0, 20) }); return; }
+    if(!rows.length){ whLookup(q, true); return; }
+    var el = $id('wh-result'); el.className = 'wh-result tone-info';
+    el.innerHTML = '<div class="wh-r-title">🔎 اختار الطرد الراجع</div><div class="wh-pick">' + rows.map(function(x){
+      return '<button type="button" class="wh-pick-row" data-wh-act="pick" data-code="' + esc(x.tracking_no) + '"><b>#' + esc(x.order_uid || '') + '</b> ' + ltr(x.tracking_no) + '<span class="wh-pick-items">' + esc(x.items || '') + '</span></button>'; }).join('') + '</div>';
+  }, function(e){ swallow('warehouse/lookup-back', e); if(gen === whCardGen) whLookup(q, true); });
+}
+
+function whLookup(q, noBack){
   var el = $id('wh-result'); if(!el || !sb) return;
   whCard = null;   // نفس renderPending: الكارت مابقاش بيعرض النتيجة القديمة
   renderAttn();
@@ -667,6 +684,7 @@ function whLookup(q){
       return;
     }
     var rows = r.data.rows || [];
+    if(!rows.length && !noBack){ whLookupBack(q, gen); return; }
     if(!rows.length){
       // (المراجعة) بوليصة J&T مش متسجلة في سهل (استبدال من داشبورد J&T) مالهاش أوردر نلاقيه بالأرقام — الكاميرا على الآيفون
       // مش موجودة فالطريق الوحيد كان يكتبها كاملة. 12 رقم = زرار صريح (مش أوتوماتيك: رقم غلط في بوليصة حقيقية كان هيبقى
@@ -1119,12 +1137,13 @@ function sendOrphans(){
 // من غير أي خدمة بره: `BarcodeDetector` بتاع المتصفح (أندرويد كروم). مش موجود (آيفون) = الزرار مايبانش، والموظف
 // بيكتب آخر 5 أرقام. أكتر من بوليصة في الصورة = كلهم بيتسجّلوا ورا بعض (كل واحدة سكان لوحدها في الطابور).
 export function whCamCodes(found){
-  var seen = {}, out = [];
+  var seen = {}, out = [], num = [];
   (Array.isArray(found) ? found : []).forEach(function(x){
     var w = parseWaybill((x && x.rawValue) || '');
     if(w.kind === 'jt' && !seen[w.code]){ seen[w.code] = 1; out.push(w.code); }
+    else if(w.kind === 'legacy' && !seen[w.code]){ seen[w.code] = 1; num.push(w.code); }
   });
-  return out;
+  return out.length ? out : num;   // (v97) رقم Bosta (أرقام بس) لو مفيش بوليصة J&T في الصورة — السيرفر بيقبله لو مسجّل راجع
 }
 function camInit(){
   var b = $id('wh-cam'), inp = $id('wh-cam-in');
@@ -1154,7 +1173,7 @@ function camRead(f){
     return det.detect(img);
   }).then(function(found){
     var codes = whCamCodes(found);
-    if(!codes.length){ toast('مالقيتش بوليصة J&T في الصورة — قرّب الموبايل أو اكتب آخر 5 أرقام', 'er'); whSound(null, 'stop'); return; }
+    if(!codes.length){ toast('مالقيتش بوليصة في الصورة — قرّب الموبايل أو اكتب آخر 5 أرقام', 'er'); whSound(null, 'stop'); return; }
     unlockAudio();
     codes.forEach(function(c){ whEnqueue(c, { src: 'manual', raw: 'photo' }); });
     if(codes.length > 1) toast('📷 لقيت ' + codes.length + ' بوالص في الصورة — بيتسجّلوا ورا بعض', 'ok');

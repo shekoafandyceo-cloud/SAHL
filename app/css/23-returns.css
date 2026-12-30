@@ -72,3 +72,23 @@ html.dark .rt-act .rt-no{border-color:#7f1d1d;color:#fca5a5;}
 .jt-ex-t{display:flex;align-items:center;gap:8px;font-size:.86rem;font-weight:800;color:#1e3a8a;}
 .jt-ex .jt-note-lbl{margin-top:8px;}
 html.dark .jt-ex{background:#172554;border-color:#1e3a8a;}html.dark .jt-ex-t{color:#bfdbfe;}
+/* v97: «طلب جديد» (new-request.js) وحساب Bosta في الإعدادات (bosta-return.js) */
+#rt-new{background:var(--acc);border-color:var(--acc);color:#211300;white-space:nowrap;}
+.nr-find{display:flex;gap:8px;align-items:stretch;}#nr-find{height:auto;}.nr-find .fsel{flex:1 1 auto;min-width:0;font-size:1.05rem;font-weight:800;}
+.nr-card{margin-top:10px;padding:10px 12px;border:1px solid #a7f3d0;border-radius:12px;background:#ecfdf5;color:#064e3b;font-size:.86rem;line-height:1.8;overflow-wrap:anywhere;}
+.nr-card .jx-muted{color:#047857;}.nr-card.bad{border-color:#fecaca;background:#fef2f2;color:#7f1d1d;}.nr-card.bad .jx-muted{color:#b91c1c;}
+.nr-q{margin:14px 0 6px;font-size:.84rem;font-weight:800;color:var(--txt);}
+.nr-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.nr-opt{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid var(--brd);border-radius:12px;background:var(--bg);cursor:pointer;}
+.nr-opt:has(input:checked){border-color:var(--blue);box-shadow:0 0 0 2px rgba(59,130,246,.18);}
+.nr-opt input{margin-top:4px;}.nr-opt b{display:block;font-size:.88rem;color:var(--txt);}.nr-opt small{font-size:.74rem;color:var(--muted);line-height:1.5;}
+.nr-late{margin-top:10px;padding:8px 11px;border-radius:10px;background:#fffbeb;color:#92400e;font-size:.82rem;line-height:1.7;}
+.nr-pics{margin-top:8px;font-size:.78rem;}
+.br-t{width:100%;border-collapse:collapse;font-size:.86rem;margin-top:8px;}.br-t th,.br-t td{padding:7px 8px;border-bottom:1px solid var(--brd);text-align:start;}.br-t th{color:var(--muted);font-size:.76rem;}
+.br-t .up{color:#15803d;font-weight:800;}.br-t .dn{color:#b91c1c;font-weight:800;}.br-sum{margin:10px 0;font-weight:800;}.br-loc{margin-bottom:8px;}
+#br-state{font-size:.88rem;line-height:1.8;margin-bottom:12px;}
+@media (max-width:640px){.nr-opts{grid-template-columns:1fr;}}
+html.dark .nr-card{background:#0d2b22;border-color:#065f46;color:#a7f3d0;}html.dark .nr-card .jx-muted{color:#6ee7b7;}
+html.dark .nr-card.bad{background:#3b0f0f;border-color:#7f1d1d;color:#fecaca;}html.dark .nr-card.bad .jx-muted{color:#fca5a5;}
+html.dark .nr-late{background:#2b2210;color:#fcd34d;}html.dark .br-t .up{color:#6ee7b7;}html.dark .br-t .dn{color:#fca5a5;}
+.rt-card.is-hit{box-shadow:0 0 0 3px rgba(59,130,246,.35);}

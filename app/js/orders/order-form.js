@@ -255,6 +255,8 @@ function ofRefreshTotals(){
       if(!ofState.codTouched) $id('of-cod').value = '';
       return;
     }
+    if(!c.items.length && !c.sum){ el.textContent = 'قيمة الراجع ' + num(credit) + ' ج. اختار المنتج الجديد وسعره عشان التحصيل يتحسب'
+      + (ofState.ship ? '، وهيتزوّد عليه شحن رايح جاي حوالي ' + num(ofState.ship) + ' ج (السبب «مش مناسب»)' : '') + '.'; if(!ofState.codTouched) $id('of-cod').value = ''; return; }
     var raw = Math.round((c.sum - credit) * 100) / 100;
     var ship = ofState.ship || 0;                          // (v97) شحن رايح جاي على العميل بيتجمع على الفرق
     var diff = Math.max(0, Math.round((raw + ship) * 100) / 100);

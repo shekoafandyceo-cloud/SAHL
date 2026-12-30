@@ -219,6 +219,7 @@
           var v = r[f.col];
           if(f.op === 'eq')  return String(v) === String(f.val);
           if(f.op === 'gte') return v != null && String(v) >= String(f.val);
+          if(f.op === 'like') return v != null && new RegExp('^' + String(f.val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$').test(String(v));
           if(f.op === 'gt')  return v != null && String(v) >  String(f.val);
           if(f.op === 'lt')  return v != null && String(v) <  String(f.val);
           if(f.op === 'lte') return v != null && String(v) <= String(f.val);
@@ -257,7 +258,7 @@
   function builder(table){
     var st = { table: table };
     var api = {};
-    ['select','eq','in','is','not','gte','lt','lte','gt','ilike','or','order','range','limit','update','insert','delete','upsert'].forEach(function(m){
+    ['select','eq','in','is','not','gte','lt','lte','gt','like','ilike','or','order','range','limit','update','insert','delete','upsert'].forEach(function(m){
       api[m] = function(a, b, c){
         if(m === 'select') st.cols = a;
         // تسجيل حمولة الكتابة — عشان الاختبارات تتأكد من اللي اتبعت فعلاً
@@ -273,7 +274,7 @@
         if(m === 'eq'  && a === 'exchange_of') st.eqExchange = b;
         if(m === 'eq'  && a === 'wa_id') st.eqWa = b;
         // سجل عام لكل الفلاتر (بيتطبّق على جداول الاستثناءات بس — الباقي بنفس سلوكه القديم بالحرف)
-        if(m === 'eq' || m === 'gte' || m === 'gt' || m === 'lt' || m === 'lte' || m === 'in' || m === 'is'){
+        if(m === 'eq' || m === 'gte' || m === 'gt' || m === 'lt' || m === 'lte' || m === 'in' || m === 'is' || m === 'like'){
           (st.f = st.f || []).push({ op: m, col: a, val: b });
         }
         if(m === 'in'  && a === 'status')     st.inStatus = b;

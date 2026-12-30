@@ -480,13 +480,14 @@
       <div class="sp-head-ico">🔁</div>
       <div>
         <h2>الاستبدال والاسترجاع</h2>
-        <p>الطلبات اللي العملاء قدّموها بنفسهم من صفحة الموقع. أي حالة أو رسالة بتحفظها هنا، العميل بيشوفها في صفحة المتابعة على طول.</p>
+        <p>الطلبات اللي العملاء قدّموها من صفحة الموقع، واللي الفريق فتحها بدالهم. أي حالة أو رسالة بتحفظها هنا، العميل بيشوفها في صفحة المتابعة على طول.</p>
       </div>
     </div>
     <div class="jx-bar">
       <div class="jx-chips" id="rt-chips"></div>
       <div class="jx-filters">
         <input id="rt-search" class="jx-search" type="search" placeholder="رقم أوردر · موبايل · اسم" autocomplete="off">
+        <button type="button" class="jx-btn" id="rt-new" title="العميل كلّمكم على واتساب أو تليفون؟ افتح الطلب برقم الأوردر">➕ طلب جديد</button>
         <button type="button" class="jx-btn" id="rt-refresh" title="تحديث">↻</button>
       </div>
     </div>
@@ -948,6 +949,38 @@
             <label class="np-row"><span class="np-txt"><span class="np-name">الجرد اليومي</span><span class="np-desc">تقرير المخزون في آخر اليوم</span></span><input type="checkbox" class="swx" id="np-daily_inventory"></label>
           </div>
           <p class="sc-hint np-note">⚠️ تنبيهات نفاد الرصيد وطلبات الإلغاء بعد التأكيد شغالة دايماً — تفويتها بيوقف شغلك.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- حساب Bosta للاسترجاع (v97) — مخفي لحد ما السيرفر يرد -->
+    <section class="settings-card" data-tone="purple" id="br-card" style="display:none">
+      <div class="sc-head">
+        <div class="sc-ico">🚚</div>
+        <div class="sc-titles">
+          <h3>حساب Bosta للاسترجاع</h3>
+          <p>لو عندك حساب تاني أرخص، خلّي المندوب اللي بياخد المرتجعات يطلع عليه</p>
+        </div>
+      </div>
+      <div class="sc-body">
+        <div id="br-state"></div>
+        <div class="settings-row">
+          <label for="br-key">مفتاح الحساب (API Key)</label>
+          <input class="sinp" id="br-key" type="password" autocomplete="new-password" spellcheck="false" style="direction:ltr;text-align:left;">
+        </div>
+        <p class="sc-hint">🔒 بيتحفظ مشفّر ومابيظهرش تاني لأي حد، حتى ليك. متبعتهوش في شات.</p>
+        <div class="settings-actions">
+          <button class="sbtn settings-save-btn" id="br-save" type="button">💾 احفظ واتأكد</button>
+        </div>
+        <div id="br-more" style="display:none">
+          <div class="sc-divider"><span>مقارنة السعر</span></div>
+          <div class="settings-row"><label for="br-size">حجم الطرد</label><select class="fsel" id="br-size"><option value="normal">عادي</option><option value="light_bulky">كبير وخفيف</option><option value="heavy_bulky">كبير وتقيل</option></select></div>
+          <div id="br-table"></div>
+          <div id="br-locs"></div>
+          <div class="settings-actions">
+            <button class="jx-btn" type="button" id="br-off" data-br="off">⏸️ وقّف استخدامه</button>
+            <button class="jx-btn" type="button" data-br="rm">🗑️ شيل الحساب</button>
+          </div>
         </div>
       </div>
     </section>

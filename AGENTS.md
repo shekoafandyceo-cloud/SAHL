@@ -296,7 +296,10 @@ END$$;
 - **الجدول** `return_shipments`: صف لكل قطعة راجعة، شحنة حيّة واحدة لكل طلب. المزامنة: `return-ship` `sync` بـpg_cron كل 30 دقيقة (`x-diag-token`).
 - 🔴 **المخزون مابيتحركش بحالة شركة الشحن**: سكان عبدالله ← `return_item` ← «سليم» (`wh_unknown_in`) أو «فيه عيب» (`wh_return_damaged`، علامة بس).
 - **الواجهة:** `js/returns/ship-back.js` · `js/orders/exchange-awb.js` · `js/core/edge.js` + تعديل `returns.js` · `ship.js` · `order-form.js` · `awb.js` · السكانر.
-- **الفحص:** `tools/returns-dryrun/test-ship.mjs` 72 (دوال حقيقية + شركات شحن متقلّدة) · `tools/test-returns-ship.mjs` 29 (الشاشة). مفيش شحنة حقيقية اتعملت.
+- **«➕ طلب جديد» (31 ديسمبر، سؤال المالك):** الموظف بيكتب رقم الأوردر بس (`js/returns/new-request.js` ← `return_staff_find` / `return_staff_open`)، من التاب أو من زرار «استبدال أو استرجاع» جوّه الأوردر اللي اتسلّم. اتسلّم بس · طلب واحد لكل أوردر · «عدّى المدة» · `source = staff` واسم الموظف · «📷 من غير صور» (مفيش رفع صور من الفورم ده لسه). «افتحه ووافق عليه» بيفتح الخطوة الجاية لوحده.
+- **حساب Bosta تاني للاسترجاع بس:** `js/settings/bosta-return.js` ← `return-ship` `account_*` (أدمن بس). المفتاح في الـVault `bosta_return_key:<tenant_id>`، مابيرجعش في أي رد، و`tenants.shipping_api_key` ماتلمسش. كل شحنة عليها `account` (main | alt) وبتتابع بمفتاح حسابها. «استخدمه» لازم اختيار عنوان المخزن بالإيد (الافتراضي في الحساب التاني ممكن يبقى مكان تاني).
+- 🔴 **رقم Bosta 8 لـ10 أرقام** (في سهل: 253 أوردر بـ9): أقل من 10 `looksScanned` بيحسبه كتابة بالإيد، فبيروح `whLookup` ← `whLookupBack` بيدوّر في `return_shipments`. ⏳ باركود ليبل Bosta حقيقي لسه ماتضربش.
+- **الفحص:** `tools/returns-dryrun/test-ship.mjs` 109 (دوال حقيقية + شركات شحن متقلّدة) · `tools/test-returns-ship.mjs` 56 (الشاشة). مفيش شحنة حقيقية اتعملت.
 - **ترتيب النشر:** migration ← `return-ship` ← `jt-ship` v10 ← الـcron ← `sahl-app-v97.zip`. الرجوع: `sahl-app-v96.zip` + `jt-ship` v9 (الـmigration إضافات بس وآمنة تفضل).
 - **لسه:** تكلفة الراجعة متسجّلة على الشحنة (`fee_final`) ومش داخلة تقرير الربح · إلغاء الشحنة من موقع شركة الشحن.
 - **زرار الشات والبوت (30 ديسمبر مساءً، على الحي):** زرار «استبدال او استرجاع» في الردود الجاهزة، والبوت بيبعت لينك صفحة الطلبات (`ai_settings.facts.returns`).

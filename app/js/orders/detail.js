@@ -20,7 +20,8 @@ import { isAdmin } from './guards.js';
 import { addCallAttempt, deleteCallAttempt, doUpdate, quickNoAnswer, saveInternalNotes } from './mutations.js';
 import { doFilter, rtNoteServerRow } from './orders.js';
 import { addEmptyProductRow, EX_LOCK_MSG, exchangeLocked, jtWaybillLocked, renderProductsEditor, saveProducts } from './products-editor.js';
-import { ofExchangeAllowed, openOrderForm } from './order-form.js';
+import { ofExchangeAllowed } from './order-form.js';
+import { openNewRequest } from '../returns/new-request.js';
 import { all, cur, fil, ordersSetSelected, sel } from './state.js';
 import { deliveryScoreSection } from './delivery-score.js';
 import { manualShipFlow, shipControlsHtml, wireShipControls } from './ship.js';
@@ -617,12 +618,13 @@ export function renderDetail(){
     +'<button class="abtn cn" id="da-cn">✕ إلغاء</button>'
     +'</div>'
     +'<button class="abtn" id="da-up" style="width:100%;margin-top:8px;background:var(--sur);color:var(--txt)">تحديث الحالة المختارة ↑</button>'
+    // (v97) بيفتح نفس فورم «طلب جديد» في تاب الاستبدال والاسترجاع والأوردر مكتوب — استبدال أو استرجاع
     // 🔁 طلب استبدال (3 أكتوبر) — بعد ما الأوردر يتشحن بس (نفس شرط create_staff_order)
-    +(ofExchangeAllowed(o)?'<button class="abtn ex-btn" id="da-ex" style="width:100%;margin-top:8px">🔁 طلب استبدال — أوردر جديد بنفس بيانات العميل</button>':'');
+    +(ofExchangeAllowed(o)?'<button class="abtn ex-btn" id="da-ex" style="width:100%;margin-top:8px">🔁 استبدال أو استرجاع للأوردر ده</button>':'');
 
   if($id('da-ok'))$id('da-ok').addEventListener('click',function(){doUpdate('confirmed');});
   if($id('da-bs'))$id('da-bs').addEventListener('click',function(){manualShipFlow();});
-  if($id('da-ex'))$id('da-ex').addEventListener('click',function(){ if(sel) openOrderForm({ mode:'exchange', order: sel }); });
+  if($id('da-ex'))$id('da-ex').addEventListener('click',function(){ if(sel) openNewRequest({ uid: sel.order_uid }); });
   loadExchangeLinks(o);
   loadOfdNotice(o);
   wireShipControls();

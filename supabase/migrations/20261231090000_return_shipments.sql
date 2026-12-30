@@ -23,6 +23,7 @@ create table if not exists public.return_shipments (
   carrier           text not null check (carrier in ('jt', 'bosta')),
   tracking_no       text,
   carrier_id        text,
+  account           text not null default 'main' check (account in ('main', 'alt')),   -- Bosta: أنهي حساب (alt = حساب الاسترجاع الأرخص)
   state             text not null default 'creating'
                     check (state in ('creating', 'requested', 'picked', 'transit', 'arrived', 'cancelled', 'lost', 'failed')),
   state_code        text,
@@ -125,13 +126,13 @@ begin
     if s.updated_at > now() - interval '60 seconds' then return jsonb_build_object('ok', false, 'error', 'busy'); end if;
     update public.return_shipments x set updated_at = now(), items = p->>'items', size = p->>'size', city_id = p->>'city_id',
            district_id = p->>'district_id', fee_quote = nullif(p->>'fee_quote', '')::numeric where x.id = s.id;
-    return jsonb_build_object('ok', true, 'id', s.id, 'retry', true);
+    return jsonb_build_object('ok', true, 'id', s.id, 'retry', true, 'account', s.account);   -- نفس الحساب اللي المحاولة الأولى راحت له
   end if;
-  insert into public.return_shipments (tenant_id, request_id, order_id, order_uid, carrier, items, size, city_id, district_id, fee_quote, created_by, created_by_name)
+  insert into public.return_shipments (tenant_id, request_id, order_id, order_uid, carrier, items, size, city_id, district_id, fee_quote, created_by, created_by_name, account)
   values (r.tenant_id, r.id, r.order_id, r.order_uid, 'bosta', p->>'items', p->>'size', p->>'city_id', p->>'district_id',
-          nullif(p->>'fee_quote', '')::numeric, p_user, p_by)
+          nullif(p->>'fee_quote', '')::numeric, p_user, p_by, coalesce(p->>'account', 'main'))
   returning * into s;
-  return jsonb_build_object('ok', true, 'id', s.id, 'retry', false);
+  return jsonb_build_object('ok', true, 'id', s.id, 'retry', false, 'account', s.account);
 end
 $fn$;
 
@@ -222,7 +223,7 @@ $fn$;
 
 -- ## المفتوح اللي محتاج يتسأل عنه. واستبدال العميل رفضه (الشحنة رجعت) = بوليصة الرجوع عمرها ما هتتحرك → بتتقفل
 create or replace function public.return_ship_open(p_limit int default 100)
-returns table (id uuid, tenant_id uuid, carrier text, tracking_no text, state text)
+returns table (id uuid, tenant_id uuid, carrier text, tracking_no text, state text, account text)
 language plpgsql security definer set search_path to 'public', 'app', 'pg_temp'
 as $fn$
 declare v record;
@@ -234,7 +235,7 @@ begin
       perform app.return_ship_move(v.request_id, array['pickup'], 'approved', 'المنتج البديل رجعلنا من غير ما يتسلّم. هنكلمك نحدد ميعاد تاني.', 'شركة الشحن');
     end if;
   end loop;
-  return query select s.id, s.tenant_id, s.carrier, s.tracking_no, s.state from public.return_shipments s
+  return query select s.id, s.tenant_id, s.carrier, s.tracking_no, s.state, s.account from public.return_shipments s
     where s.state in ('requested', 'picked', 'transit') and s.tracking_no is not null and s.created_at > now() - interval '60 days'
     order by s.checked_at nulls first limit greatest(1, least(coalesce(p_limit, 100), 300));
 end
@@ -353,6 +354,108 @@ begin
 end
 $do$;
 
+-- ## الموظف بيفتح الطلب بدل العميل (31 ديسمبر — سؤال المالك «الموظف هيعمله منين؟»): برقم الأوردر بس، والباقي من الأوردر نفسه
+alter table public.return_requests add column if not exists source text not null default 'customer' check (source in ('customer', 'staff'));
+alter table public.return_requests add column if not exists created_by uuid;
+alter table public.return_requests add column if not exists created_by_name text;
+-- وصف العميل لسه 10 حروف على الأقل (return_form_submit) · ملاحظة الموظف ممكن تبقى أقصر
+alter table public.return_requests drop constraint if exists return_requests_description_check;
+alter table public.return_requests add constraint return_requests_description_check check (char_length(description) between 3 and 1500);
+
+-- ##
+create or replace function public.return_staff_find(p_order text)
+returns jsonb language plpgsql stable security definer set search_path to 'public', 'app', 'pg_temp'
+as $fn$
+declare me record; o public.orders; r public.return_requests; v_state text; v_del timestamptz;
+begin
+  select * into me from app.wh_me();
+  if me.uid is null then return jsonb_build_object('ok', false, 'error', 'not_allowed'); end if;
+  if app.return_uid(p_order) is null then return jsonb_build_object('ok', false, 'error', 'bad_order'); end if;
+  select * into o from public.orders x where x.tenant_id = me.tenant_id and x.order_uid = app.return_uid(p_order) limit 1;
+  if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+  select * into r from public.return_requests x where x.tenant_id = me.tenant_id and x.order_id = o.id and x.status <> 'cancelled';
+  v_state := app.return_order_state(o.status);
+  v_del := app.return_delivered_at(o.status, o.status_log, o.status_changed_at);
+  return jsonb_build_object('ok', true,
+    'state', case when r.id is not null then 'exists' when v_state = 'ok' then 'open' else 'blocked' end, 'why', v_state,
+    'request_id', r.id, 'request_status', r.status,
+    'order', jsonb_build_object('id', o.id, 'uid', o.order_uid, 'name', o.customer_name, 'phone', o.phone, 'alt_phone', o.alt_phone, 'city', o.city,
+      'address', o.address, 'product', o.product_name, 'paid', coalesce(o.jt_cod_amount, o.total_cost), 'status', o.status, 'delivered_at', v_del,
+      'days', (now() at time zone 'Africa/Cairo')::date - (v_del at time zone 'Africa/Cairo')::date));
+end
+$fn$;
+
+-- ## اتسلّم بس · طلب واحد لكل أوردر (الـunique index) · «عدّى المدة» بيتحسب هنا · الموظف بيتسجّل
+create or replace function public.return_staff_open(p_order_id uuid, p_kind text, p_reason text, p_note text, p_approve boolean default false)
+returns jsonb language plpgsql security definer set search_path to 'public', 'app', 'pg_temp'
+as $fn$
+declare
+  me record; o public.orders; v_note text := btrim(coalesce(p_note, '')); v_del timestamptz; v_days int; v_id uuid; v_late boolean; v_p10 text;
+  v_to text := case when p_approve then 'approved' else 'review' end;
+begin
+  select * into me from app.wh_me();
+  if me.uid is null then return jsonb_build_object('ok', false, 'error', 'not_allowed'); end if;
+  if p_kind is null or p_kind not in ('exchange', 'return') then return jsonb_build_object('ok', false, 'error', 'bad_kind'); end if;
+  if p_reason is null or p_reason not in ('defect', 'not_suitable') then return jsonb_build_object('ok', false, 'error', 'bad_reason'); end if;
+  if char_length(v_note) < 3 or char_length(v_note) > 1500 then return jsonb_build_object('ok', false, 'error', 'need_note'); end if;
+  select * into o from public.orders x where x.id = p_order_id and x.tenant_id = me.tenant_id;
+  if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+  if app.return_order_state(o.status) <> 'ok' then return jsonb_build_object('ok', false, 'error', 'not_delivered'); end if;
+  v_p10 := coalesce(app.ship_rank_p10(o.phone), app.ship_rank_p10(o.alt_phone));
+  if v_p10 is null then return jsonb_build_object('ok', false, 'error', 'bad_phone'); end if;
+  v_del := app.return_delivered_at(o.status, o.status_log, o.status_changed_at);
+  v_days := (now() at time zone 'Africa/Cairo')::date - (v_del at time zone 'Africa/Cairo')::date;
+  v_late := coalesce(v_days > case when p_reason = 'defect' then 30 else 14 end, false);
+  begin
+    insert into public.return_requests (tenant_id, order_id, order_uid, phone, kind, reason, description, status, delivered_at, late,
+                                        source, created_by, created_by_name, handled_by, handled_by_name)
+    values (me.tenant_id, o.id, o.order_uid, '0' || v_p10, p_kind, p_reason, v_note, v_to, v_del, v_late, 'staff', me.uid, me.name, me.uid, me.name)
+    returning id into v_id;
+  exception when unique_violation then return jsonb_build_object('ok', false, 'error', 'exists'); end;
+  insert into public.return_request_log (tenant_id, request_id, by_user, by_name, from_status, to_status)
+  values (me.tenant_id, v_id, me.uid, me.name, null, 'new'), (me.tenant_id, v_id, me.uid, me.name, 'new', v_to);
+  return jsonb_build_object('ok', true, 'id', v_id, 'late', v_late, 'status', v_to);
+end
+$fn$;
+
+-- ## حساب Bosta تاني للاسترجاع بس (المالك عنده حسابين وواحد أرخص). المفتاح نفسه في الـVault (`bosta_return_key:<tenant>`)،
+-- وtenants.shipping_api_key مابيتلمسش. الجدول ده من غير أي سياسة = المتصفح مابيشوفوش خالص، كله من `return-ship` للأدمن
+create table if not exists public.return_bosta_account (
+  tenant_id     uuid primary key,
+  enabled       boolean not null default false,     -- الأدمن داس «استخدمه» بعد ما شاف السعر وعنوان المخزن
+  location_id   text,
+  location_text text,
+  key_set_at    timestamptz,
+  key_set_by    text,
+  updated_at    timestamptz not null default now()
+);
+alter table public.return_bosta_account enable row level security;
+revoke all on public.return_bosta_account from public, anon, authenticated;
+grant all on public.return_bosta_account to service_role;
+
+-- ## المفتاح للسيرفر بس · p_key فاضي = امسحه
+create or replace function public.return_bosta_key(p_tenant uuid)
+returns text language sql stable security definer set search_path to 'public', 'vault'
+as $fn$ select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'bosta_return_key:' || p_tenant::text $fn$;
+create or replace function public.return_bosta_key_set(p_tenant uuid, p_key text, p_by text)
+returns void language plpgsql security definer set search_path to 'public', 'vault'
+as $fn$
+declare v_name text := 'bosta_return_key:' || p_tenant::text; v_id uuid;
+begin
+  select s.id into v_id from vault.secrets s where s.name = v_name;
+  if nullif(btrim(coalesce(p_key, '')), '') is null then
+    delete from vault.secrets s where s.name = v_name;
+    delete from public.return_bosta_account a where a.tenant_id = p_tenant;
+    return;
+  end if;
+  if v_id is null then perform vault.create_secret(btrim(p_key), v_name, 'حساب Bosta للاسترجاع (من إعدادات سهل)');
+  else perform vault.update_secret(v_id, btrim(p_key)); end if;
+  -- مفتاح جديد = لازم يتوافق عليه من الأول (ممكن يبقى حساب تاني بعنوان تاني)
+  insert into public.return_bosta_account as a (tenant_id, enabled, key_set_at, key_set_by) values (p_tenant, false, now(), p_by)
+  on conflict (tenant_id) do update set enabled = false, location_id = null, location_text = null, key_set_at = now(), key_set_by = excluded.key_set_by, updated_at = now();
+end
+$fn$;
+
 -- ## الشاشة: نفس الـview + الشحنات وتكلفة شحن الأوردر الأصلي (تقدير شحن الاستبدال) — الأعمدة في الآخر
 create or replace view public.v_return_requests with (security_invoker = on) as
 select r.id, r.tenant_id, r.order_id, r.order_uid, r.phone, r.kind, r.reason, r.description, r.status, r.status_at,
@@ -368,7 +471,7 @@ select r.id, r.tenant_id, r.order_id, r.order_uid, r.phone, r.kind, r.reason, r.
                  'fee_final', s.fee_final is not null, 'inspected', s.inspected, 'inspected_by', s.inspected_by, 'error', s.error, 'by', s.created_by_name,
                  'created_at', s.created_at) order by s.created_at)
           from public.return_shipments s where s.request_id = r.id and not (s.state = 'failed' and s.updated_at < now() - interval '2 days')) as shipments,
-       o.jt_freight, o.address, o.ship_prov, o.ship_city, o.ship_area
+       o.jt_freight, o.address, o.ship_prov, o.ship_city, o.ship_area, r.source, r.created_by_name
   from public.return_requests r
   left join public.orders o on o.id = r.order_id;
 
@@ -379,6 +482,10 @@ revoke all on function public.return_ship_claim(uuid, uuid, uuid, text, jsonb), 
 grant execute on function public.return_ship_claim(uuid, uuid, uuid, text, jsonb), public.return_ship_created(uuid, text, text, text),
   public.return_ship_failed(uuid, text, boolean), public.return_ship_jt_back(uuid, text, text, text),
   public.return_ship_apply(uuid, text, text, timestamptz, numeric), public.return_ship_open(int) to service_role;
+revoke all on function public.return_bosta_key(uuid), public.return_bosta_key_set(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.return_bosta_key(uuid), public.return_bosta_key_set(uuid, text, text) to service_role;
+revoke all on function public.return_staff_find(text), public.return_staff_open(uuid, text, text, text, boolean) from public, anon;
+grant execute on function public.return_staff_find(text), public.return_staff_open(uuid, text, text, text, boolean) to authenticated, service_role;
 revoke all on function public.wh_return_damaged(text, boolean) from public, anon;
 grant execute on function public.wh_return_damaged(text, boolean) to authenticated, service_role;
 revoke all on function app.return_ship_state(text, text), app.return_ship_rank(text), app.return_ship_move(uuid, text[], text, text, text, timestamptz),

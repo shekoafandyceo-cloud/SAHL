@@ -212,6 +212,8 @@ async function fillAddr(p){
   await p.context().close();
 }
 
+// (v97) الفورم بيتفتح بعد ما الطلب يتسجّل (returns.js) — هنا بنفتحه على طول بنفس الأوردر المفتوح
+const openEx = (p) => p.evaluate(async () => { const f = await import(new URL('js/orders/order-form.js', location.origin + '/').href), s = await import(new URL('js/orders/state.js', location.origin + '/').href); f.openOrderForm({ mode: 'exchange', order: s.sel }); });
 // ════ B) الاستبدال ════
 async function scenarioExchangeBtn(p){
   await openDetail(p, 'o3');
@@ -228,7 +230,8 @@ async function scenarioExchangeBtn(p){
   ok(s.onDelivered && !s.onPending, 'B1) «🔁 طلب استبدال» على أوردر اتسلّم — ومش على pending');
   ok(!s.onTransit, 'B1ج) (مراجعة) ومش على أوردر لسه في السكة (Received at warehouse) — بوليصتين شغّالين لنفس العميل');
   ok(await hit(p, '#da-ex'), 'B1ب) الزرار شايفه الماوس');
-  await p.click('#da-ex');
+  await p.click('#da-ex'); await p.waitForSelector('#nr-modal.open'); ok((await p.inputValue('#nr-uid')) === '9001', 'B1د) (v97) الزرار بيفتح «استبدال أو استرجاع» والرقم مكتوب'); await p.click('#nr-x');
+  await openEx(p);
   await p.waitForSelector('#of-modal.open');
   await p.waitForFunction(() => document.querySelectorAll('#of-items .of-row').length === 1);
   ok((await p.textContent('#of-ttl')).indexOf('9001') >= 0 && (await p.textContent('#of-sub')).indexOf('منتج أ') >= 0, 'B2) العنوان فيه رقم الأصلي والمنتجات القديمة ظاهرة');
@@ -313,7 +316,7 @@ async function setOrig(p, patch){
   await p.evaluate((patch) => { const o = window.__ORDERS.filter(x => x.id === patch.id)[0]; Object.assign(o, patch); }, patch);
 }
 async function openExchange(p, id){
-  await openDetail(p, id); await p.click('#da-ex');
+  await openDetail(p, id); await openEx(p);
   await p.waitForSelector('#of-modal.open');
   await p.waitForFunction(() => document.querySelectorAll('#of-items .of-row').length === 1 && document.querySelectorAll('#of-items .of-prod option').length > 1);
 }
@@ -515,7 +518,7 @@ console.log('\n  المعايرات:');
 }
 {
   const p = await openApp([['order-form.js', 'p_exchange_of: f.ex ? st.orig.id : null', 'p_exchange_of: null']]);
-  await openDetail(p, 'o1'); await p.click('#da-ex');
+  await openDetail(p, 'o1'); await openEx(p);
   await p.waitForSelector('#of-modal.open'); await p.waitForFunction(() => document.querySelectorAll('#of-items .of-row').length === 1);
   await p.waitForFunction(() => document.getElementById('of-prov').value === 'القاهرة');
   await pickRow(p, 0, TURBO, 1, null);
@@ -538,7 +541,7 @@ console.log('\n  المعايرات:');
 }
 {
   const p = await openApp([['order-form.js', 'if(!ofState.codTouched) $id(\'of-cod\').value = String(diff);', "$id('of-cod').value = String(diff);"]]);
-  await openDetail(p, 'o1'); await p.click('#da-ex');
+  await openDetail(p, 'o1'); await openEx(p);
   await p.waitForSelector('#of-modal.open'); await p.waitForFunction(() => document.querySelectorAll('#of-items .of-row').length === 1);
   await pickRow(p, 0, TURBO, 1, null);
   await p.fill('#of-cod', '300');

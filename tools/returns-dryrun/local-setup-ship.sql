@@ -31,3 +31,10 @@ create function app.wh_core(p_scan_id bigint, p_order_id uuid, p_mode text, p_fo
 create function app.wh_order_brief(p_order_id uuid) returns jsonb language sql as $$ select jsonb_build_object('id', p_order_id) $$;
 create function app.wh_mirror_lines(a bigint, b bigint, c text, d text) returns void language sql as $$ insert into public.wh_scan_lines (tenant_id, scan_id, dir, line_no, qty, product_id, state) select tenant_id, a, c, line_no, qty, product_id, 'posted' from public.wh_scan_lines where scan_id = b $$;
 create or replace function app.wh_key(t text) returns text language sql immutable as $$ select lower(btrim(t)) $$;
+
+-- الـVault متقلّد (نفس أسماء الدوال والأعمدة، من غير تشفير)
+create schema if not exists vault;
+create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, description text, secret text, updated_at timestamptz default now());
+create view vault.decrypted_secrets as select id, name, description, secret as decrypted_secret, updated_at from vault.secrets;
+create function vault.create_secret(new_secret text, new_name text default null, new_description text default '', new_key_id uuid default null) returns uuid language sql as $$ insert into vault.secrets (name, description, secret) values (new_name, new_description, new_secret) returning id $$;
+create function vault.update_secret(secret_id uuid, new_secret text default null, new_name text default null, new_description text default null, new_key_id uuid default null) returns void language sql as $$ update vault.secrets set secret = coalesce(new_secret, secret), updated_at = now() where id = secret_id $$;

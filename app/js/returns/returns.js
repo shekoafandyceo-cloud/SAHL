@@ -27,6 +27,7 @@ import { openOrderForm } from '../orders/order-form.js';
 import { waIdFromPhone, waRequestOpenChat } from '../inbox/inbox.js';
 import { showPage } from '../main.js';
 import { printExchangeAwb } from '../orders/exchange-awb.js';
+import { openNewRequest, setNewRequestDone } from './new-request.js';
 import { openPickup, sbCanPickup, sbHtml, sbLive, sbRefresh } from './ship-back.js';
 
 var RT_LIMIT = 400;
@@ -122,7 +123,7 @@ export function rtCounts(rows){
 
 // ── التحميل ──────────────────────────────────────────────────────────
 function rtVisible(){ var p = $id('page-returns'); return !!p && p.style.display !== 'none'; }
-export function loadReturns(){
+export function loadReturns(then){
   if(!sb || !currentTenantId){ veilDone('returns'); return; }
   var g = ++rtGen;
   sb.from('v_return_requests').select('*').eq('tenant_id', currentTenantId).order('created_at', { ascending: false }).limit(RT_LIMIT).then(function(r){
@@ -135,6 +136,7 @@ export function loadReturns(){
     rtSetBadge(rtCounts(rtRows)['new']);
     rtRender();
     rtEnsureRealtime(); rtStartPoll();
+    if(typeof then === 'function') then();
   });
 }
 function rtStartPoll(){
@@ -205,7 +207,9 @@ function rtCard(r, now){
   var st = RT_ST[r.status] || { t: r.status, c: 'gray' }, closed = !RT_NEXT[r.status], d = rtDays(r.created_at, closed && r.closed_at ? r.closed_at : now);
   var slow = !closed && (r.status === 'new' ? d >= 1 : d >= 7), left = rtRefundLeft(r, now), paid = r.jt_cod_amount != null ? r.jt_cod_amount : r.total_cost;
   var pills = '<span class="rt-pill k-' + r.kind + '">' + (r.kind === 'exchange' ? '🔁 استبدال' : '↩️ استرجاع') + '</span>'
-    + '<span class="rt-pill">' + (r.reason === 'defect' ? 'العميل بيقول: عيب أو غلط مننا · الشحن علينا' : 'سليم بس مش مناسب · الشحن على العميل') + '</span>'
+    + '<span class="rt-pill">' + (r.reason === 'defect' ? (r.source === 'staff' ? '' : 'العميل بيقول: ') + 'عيب أو غلط مننا · الشحن علينا' : 'سليم بس مش مناسب · الشحن على العميل') + '</span>'
+    + (r.source === 'staff' ? '<span class="rt-pill">✍️ فتحه ' + esc(r.created_by_name || 'موظف') + '</span>' : '')
+    + (!(r.files || []).length ? '<span class="rt-pill warn">📷 من غير صور</span>' : '')
     + (r.late ? '<span class="rt-pill warn">⏰ عدّى المدة</span>' : '')
     + (!r.delivered_at ? '<span class="rt-pill warn">📍 مكانش متسجّل إنه اتسلّم وقت الطلب</span>' : '')
     + (left != null ? '<span class="rt-pill' + (left <= 2 ? ' bad' : '') + '">💸 ' + (left > 0 ? 'باقي ' + rtDaysTxt(left) + ' على آخر ميعاد لرد الفلوس' : left === 0 ? 'آخر ميعاد لرد الفلوس النهارده' : 'ميعاد رد الفلوس عدّى من ' + rtDaysTxt(-left)) + '</span>' : '');
@@ -341,8 +345,24 @@ function rtChat(r){
   waRequestOpenChat(q, true); showPage('inbox');
 }
 
+// الطلب اتفتح من فورم «طلب جديد» (من التاب أو من نافذة الأوردر): وديه لكارته، ولو اتوافق عليه افتح الخطوة الجاية على طول
+function rtAfterNew(d){
+  var o = $id('ovl'); if(o) o.classList.remove('open');
+  if(!rtVisible()) showPage('returns');
+  loadReturns(function(){
+    var r = rtById[d.id]; if(!r) return;
+    rtQ = ''; $id('rt-search').value = '';
+    RT_STAGES.forEach(function(s){ if(s[2] && s[2].indexOf(r.status) >= 0) rtStage = s[0]; });
+    rtRender(true);
+    var c = rtCardEl(r.id); if(c){ c.scrollIntoView({ block: 'center' }); c.classList.add('is-hit'); setTimeout(function(){ c.classList.remove('is-hit'); }, 2500); }
+    if(d.approved && r.status === 'approved'){ if(r.kind === 'return') openPickup(r, loadReturns); else rtExchange(r); }
+  });
+}
+
 export function initReturns(){
   var pg = $id('page-returns'); if(!pg) return;
+  setNewRequestDone(rtAfterNew);
+  $id('rt-new').addEventListener('click', function(){ openNewRequest(); });
   pg.addEventListener('click', function(e){
     var s = e.target.closest('[data-rt-stage]');
     if(s){ rtStage = s.getAttribute('data-rt-stage'); rtQ = ''; $id('rt-search').value = ''; rtRender(true); return; }

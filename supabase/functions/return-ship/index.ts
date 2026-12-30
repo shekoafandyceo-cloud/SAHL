@@ -9,7 +9,7 @@
 //   3. موبايل مصري · عنوان ≥ 10 · المنطقة من قايمة Bosta **دلوقتي** ومتاح فيها استلام · المخزن الافتراضي موجود.
 //   4. الحجز بيتكتب **قبل** النداء، وid الحجز = uniqueBusinessReference: ردّ ضاع ثم محاولة تانية = Bosta بترفض التكرار.
 //   5. رد مش مفهوم/timeout = بندوّر على الشحنة عندهم قبل ما نقول فشلت، ولو مش متأكدين الحجز بيفضل (مش بيتفك).
-// 🔴 المفتاح من tenants.shipping_api_key — عمره ما بيرجع في رد ولا لوج. وdry_run بيرجّع الطلب من غيره.
+// 🔴 المفتاح من tenants.shipping_api_key، أو من الـVault لو الأدمن شغّل حساب الاسترجاع — عمره ما بيرجع في رد ولا لوج. وdry_run بيرجّع الطلب من غيره.
 // 🔴 مفيش هنا أي حركة مخزون ولا فلوس للعميل (cod = 0 دايماً).
 //
 // الحمولة (POST): { action, … }
@@ -19,6 +19,7 @@
 //   awb       { order_id }                            → PDF البوليصتين من J&T (base64)
 //   sync      {} (service/diag — pg_cron)             → تحديث المفتوح
 //   refresh   { shipment_id } (موظف)                  → تحديث شحنة واحدة دلوقتي
+//   account_status · account_save { key } · account_compare { size? } · account_use { on, location_id } · account_remove (أدمن بس) → حساب Bosta الأرخص للاسترجاع
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { JT_PATHS, jtCall, jtPullScans, withBusinessDigest } from "../_shared/jt.ts";
 import { authCaller, cors, defaultEnv, egMobile, freshFetch, json, loadJtConfig } from "../_shared/jt-runtime.ts";
@@ -31,6 +32,7 @@ const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { autoRefresh
 type J = Record<string, unknown>;
 
 class Unreachable extends Error {}
+class BadKey extends Error {}
 // deno-lint-ignore no-explicit-any
 async function bosta(key: string, path: string, init: { method?: string; body?: unknown; timeoutMs?: number; fresh?: boolean } = {}): Promise<{ status: number; j: any }> {
   let res: Response, txt: string;
@@ -60,18 +62,41 @@ const districts = (key: string, id: string) => cached("d:" + id, async (): Promi
   if (r.status !== 200 || !l.length) throw new Unreachable("districts " + r.status);
   return l;
 });
-async function location(key: string): Promise<{ id: string; city: string } | null> {
+type Loc = { id: string; city: string; text: string; district: string; isDefault: boolean };
+async function locations(key: string): Promise<Loc[]> {
   const r = await bosta(key, "/pickup-locations"); const l = r.j?.data?.list;
+  if (r.status === 401 || r.status === 403) throw new BadKey();
   if (r.status !== 200 || !Array.isArray(l)) throw new Unreachable("pickup-locations " + r.status);
   // deno-lint-ignore no-explicit-any
-  const x = l.find((p: any) => p?.isDefault) ?? l[0];
-  return x?._id ? { id: String(x._id), city: String(x?.address?.city?.name || "Cairo") } : null;
+  return l.filter((p: any) => p?._id).map((p: any) => { const a = p.address || {};
+    return { id: String(p._id), city: String(a.city?.name || "Cairo"), isDefault: p.isDefault === true, district: String(a.district?._id || a.zone?._id || ""),
+      text: [p.locationName, a.city?.nameAr || a.city?.name, a.zone?.nameAr || a.zone?.name, a.district?.nameAr || a.district?.name, a.firstLine].filter(Boolean).join(" · ").slice(0, 200) }; });
+}
+async function location(key: string, id?: string | null): Promise<Loc | null> {
+  const l = await locations(key);
+  if (id) return l.find((x) => x.id === id) ?? null;      // حساب الاسترجاع: المخزن اللي الأدمن وافق عليه بالاسم، مش أي افتراضي
+  return l.find((x) => x.isDefault) ?? l[0] ?? null;
 }
 async function quote(key: string, from: string, to: string, size: string): Promise<number | null> {
   const q = new URLSearchParams({ cod: "0", type: "CUSTOMER_RETURN_PICKUP", size, pickupCity: from, dropOffCity: to });
   const r = await bosta(key, "/pricing/shipment/calculator?" + q); const v = Number(r.j?.data?.priceAfterVat);
   return r.status === 200 && Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : null;
 }
+
+// الحسابين: main = tenants.shipping_api_key (زي ما هو) · alt = حساب الاسترجاع اللي الأدمن حطه من الإعدادات (الـVault)
+type Acc = { account: "main" | "alt"; key: string; locationId: string | null };
+async function altKey(tenant: string): Promise<string> { const { data, error } = await admin.rpc("return_bosta_key", { p_tenant: tenant }); if (error) throw new Error("vault"); return String(data || "").trim(); }
+async function mainKey(tenant: string): Promise<string> { const { data } = await admin.from("tenants").select("shipping_api_key").eq("id", tenant).maybeSingle(); return String(data?.shipping_api_key || "").trim(); }
+async function altRow(tenant: string) { const { data } = await admin.from("return_bosta_account").select("enabled, location_id, location_text, key_set_at, key_set_by").eq("tenant_id", tenant).maybeSingle(); return data; }
+async function pickAcc(tenant: string, want?: "main" | "alt"): Promise<Acc | null> {
+  const row = want === "main" ? null : await altRow(tenant);
+  if (want === "alt" || (row?.enabled && row.location_id)) {
+    const k = await altKey(tenant); if (k && row?.location_id) return { account: "alt", key: k, locationId: row.location_id };
+    if (want === "alt") return null;
+  }
+  const k = await mainKey(tenant); return k ? { account: "main", key: k, locationId: null } : null;
+}
+const COMPARE = ["القاهرة", "الجيزة", "الإسكندرية", "القليوبية", "الشرقية", "الدقهلية", "الغربية", "أسيوط", "أسوان"];
 
 const MSG: Record<string, string> = {
   not_found: "الطلب مش موجود. اعمل ↻", not_return: "الطلب ده استبدال. اعمله من «اعمل أوردر الاستبدال»", bad_status: "وافق على الطلب الأول وبعدين اطلب المندوب",
@@ -129,12 +154,13 @@ Deno.serve(async (req: Request) => {
     if (caller.mode === "user") return json({ error: "forbidden", message: "للجدولة بس" }, 403);
     const { data, error } = await admin.rpc("return_ship_open", { p_limit: 100 });
     if (error) return json({ ok: false, error: "db", message: error.message }, 500);
-    const rows = (data || []) as { id: string; tenant_id: string; carrier: string; tracking_no: string }[];
+    const rows = (data || []) as { id: string; tenant_id: string; carrier: string; tracking_no: string; account: string }[];
     const tally: Record<string, number> = {}; const bump = (k: string) => { tally[k] = (tally[k] || 0) + 1; };
     const keys = new Map<string, string | null>(); let bad = "";
     for (const s of rows.filter((x) => x.carrier === "bosta")) {
-      if (!keys.has(s.tenant_id)) { const { data: t } = await admin.from("tenants").select("shipping_api_key").eq("id", s.tenant_id).maybeSingle(); keys.set(s.tenant_id, (t?.shipping_api_key || "").trim() || null); }
-      try { bump(await syncOne(s, keys.get(s.tenant_id) ?? null)); } catch (e) { bad = "bosta: " + (e as Error).message; bump("unreachable"); break; }   // واقعة = مانخبطش عليها بالباقي
+      const kk = s.tenant_id + ":" + s.account;      // كل شحنة بتتسأل بمفتاح الحساب اللي اتعملت عليه
+      if (!keys.has(kk)) keys.set(kk, (s.account === "alt" ? await altKey(s.tenant_id).catch(() => "") : await mainKey(s.tenant_id)) || null);
+      try { bump(await syncOne(s, keys.get(kk) ?? null)); } catch (e) { bad = "bosta: " + (e as Error).message; bump("unreachable"); break; }   // واقعة = مانخبطش عليها بالباقي
     }
     try { await syncJt(rows.filter((x) => x.carrier === "jt"), bump); } catch (e) { bad = "jt: " + (e as Error).message; bump("jt_unreachable"); }
     return json({ ok: !bad, open: rows.length, tally, error: bad || null }, bad ? 502 : 200);
@@ -155,22 +181,75 @@ Deno.serve(async (req: Request) => {
     } catch { return json({ error: "jt_unreachable", message: "J&T مردّتش. جرّب تاني بعد دقيقة" }, 502); }
   }
 
-  const { data: tenant } = await admin.from("tenants").select("active, shipping_api_key").eq("id", tenantId).maybeSingle();
+  const { data: tenant } = await admin.from("tenants").select("active").eq("id", tenantId).maybeSingle();
   if (!tenant?.active) return json({ error: "forbidden", message: "المتجر مش مفعّل" }, 403);
-  const key = String(tenant.shipping_api_key || "").trim();
-  if (!key) return json({ error: "no_key", message: "مفتاح Bosta مش متسجّل" }, 422);
+
+  // ── حساب Bosta للاسترجاع (إعدادات · أدمن بس) ──
+  // 🔴 المفتاح بيدخل هنا بس: عمره ما بيرجع في رد (حتى آخر 4 حروف) ولا بيتكتب في لوج، والموظف بياخد 403 قبل أي حاجة.
+  if (action.startsWith("account_")) {
+    if (caller.role !== "admin") return json({ error: "forbidden", message: "للأدمن بس" }, 403);
+    try {
+      const openAlt = async () => { const { data } = await admin.rpc("return_ship_open", { p_limit: 300 }); return ((data || []) as { tenant_id: string; account: string; tracking_no: string }[]).filter((x) => x.tenant_id === tenantId && x.account === "alt"); };
+      if (action === "account_status") {
+        const row = await altRow(tenantId);
+        return json({ ok: true, set: !!row, enabled: !!row?.enabled, location: row?.location_text ?? null, at: row?.key_set_at ?? null, by: row?.key_set_by ?? null });
+      }
+      if (action === "account_save") {
+        const k = typeof body.key === "string" ? body.key.trim() : "";
+        if (!/^[A-Za-z0-9._-]{20,300}$/.test(k)) return json({ error: "bad_key", message: "ده مش شكل مفتاح Bosta. انسخه كامل من غير مسافات" }, 422);
+        if (k === await mainKey(tenantId)) return json({ error: "same_key", message: "ده نفس مفتاح الحساب الحالي. هات مفتاح الحساب التاني" }, 422);
+        await locations(k);                                   // مفتاح غلط = BadKey ومفيش حاجة بتتحفظ
+        const op = await openAlt();                           // شحنات شغالة على الحساب القديم: المفتاح الجديد لازم يشوفها وإلا متابعتها تقف
+        if (op.length && (await bosta(k, "/deliveries/business/" + encodeURIComponent(op[0].tracking_no))).status !== 200) return json({ error: "open_ships", message: "فيه " + op.length + " شحنة لسه شغالة على حساب الاسترجاع الحالي. استنى لما تخلص" }, 409);
+        const { error } = await admin.rpc("return_bosta_key_set", { p_tenant: tenantId, p_key: k, p_by: caller.name || "الأدمن" });
+        if (error) return json({ error: "db", message: "ماتحفظش. جرّب تاني" }, 500);
+        return json({ ok: true });
+      }
+      if (action === "account_remove") {
+        const op = await openAlt(); if (op.length) return json({ error: "open_ships", message: "فيه " + op.length + " شحنة لسه شغالة على الحساب ده. وقّف استخدامه دلوقتي، وامسحه لما تخلص" }, 409);
+        const { error } = await admin.rpc("return_bosta_key_set", { p_tenant: tenantId, p_key: null, p_by: null });
+        return error ? json({ error: "db", message: "ماتمسحش. جرّب تاني" }, 500) : json({ ok: true });
+      }
+      const [mk, ak] = [await mainKey(tenantId), await altKey(tenantId)];
+      if (!ak) return json({ error: "no_key", message: "حط مفتاح الحساب التاني الأول" }, 422);
+      if (action === "account_compare") {
+        const [ml, al] = await Promise.all([mk ? location(mk) : null, locations(ak)]);
+        const all = await cities(ak), size = SIZES[S("size")] ?? SIZES.normal, def = al.find((x) => x.isDefault) ?? al[0];
+        const rows = await Promise.all(COMPARE.map(async (n) => { const c = matchCity(all, n); if (!c) return null;
+          const [a, b] = await Promise.all([ml ? quote(mk, c.name, ml.city, size.quote).catch(() => null) : null, def ? quote(ak, c.name, def.city, size.quote).catch(() => null) : null]);
+          return { city: c.ar, main: a, alt: b }; }));
+        return json({ ok: true, rows: rows.filter(Boolean), main_location: ml?.text ?? null,
+          locations: al.map((x) => ({ id: x.id, text: x.text, isDefault: x.isDefault, same: !!ml && !!x.district && x.district === ml.district })) });
+      }
+      if (action === "account_use") {
+        if (body.on !== true) { const { error } = await admin.from("return_bosta_account").update({ enabled: false, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId); return error ? json({ error: "db", message: "ماتحفظش. جرّب تاني" }, 500) : json({ ok: true, enabled: false }); }
+        const l = (await locations(ak)).find((x) => x.id === S("location_id")); if (!l) return json({ error: "no_location", message: "اختار المخزن اللي المنتجات هترجع عليه" }, 422);
+        const { error } = await admin.from("return_bosta_account").update({ enabled: true, location_id: l.id, location_text: l.text, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId);
+        return error ? json({ error: "db", message: "ماتحفظش. جرّب تاني" }, 500) : json({ ok: true, enabled: true, location: l.text });
+      }
+      return json({ error: "bad_request", message: "action مش معروف" }, 400);
+    } catch (e) {
+      if (e instanceof BadKey) return json({ error: "bad_key", message: "Bosta رفضت المفتاح ده. اتأكد إنه منسوخ كامل ومن الحساب الصح" }, 422);
+      if (e instanceof Unreachable) return json({ error: "bosta_unreachable", message: "Bosta مش بترد دلوقتي. جرّب بعد شوية" }, 502);
+      throw e;
+    }
+  }
+
+  let acc = await pickAcc(tenantId);
+  if (!acc) return json({ error: "no_key", message: "مفتاح Bosta مش متسجّل" }, 422);
+  let key = acc.key;
 
   try {
     if (action === "refresh") {
-      const { data: s } = await admin.from("return_shipments").select("id, carrier, tracking_no, state").eq("id", S("shipment_id")).eq("tenant_id", tenantId).maybeSingle();
+      const { data: s } = await admin.from("return_shipments").select("id, carrier, tracking_no, state, account").eq("id", S("shipment_id")).eq("tenant_id", tenantId).maybeSingle();
       if (!s?.tracking_no) return json({ error: "not_found", message: "الشحنة مش موجودة" }, 404);
       const t: string[] = [];
-      if (s.carrier === "bosta") t.push(await syncOne(s, key)); else await syncJt([s], (k) => t.push(k));
+      if (s.carrier === "bosta") t.push(await syncOne(s, (await pickAcc(tenantId, s.account))?.key ?? null)); else await syncJt([s], (k) => t.push(k));
       return json({ ok: true, result: t[0] || "none" });
     }
 
     if (action === "quote") {
-      const c = (await cities(key)).find((x) => x.id === S("city_id")), sz = SIZES[S("size")] ?? SIZES.normal, loc = await location(key);
+      const c = (await cities(key)).find((x) => x.id === S("city_id")), sz = SIZES[S("size")] ?? SIZES.normal, loc = await location(key, acc.locationId);
       if (!c || !loc) return json({ error: "bad_request", message: "اختار المحافظة" }, 400);
       return json({ ok: true, fee: await quote(key, c.name, loc.city, sz.quote) });
     }
@@ -200,16 +279,22 @@ Deno.serve(async (req: Request) => {
     const address = S("address", 250); if (address.length < 10) return json({ error: "bad_address", message: "العنوان قصير. كمّله الأول" }, 422);
     const items = S("items", 200); if (items.length < 2) return json({ error: "no_items", message: "اكتب المندوب هياخد إيه" }, 422);
     const sizeKey = SIZES[S("size")] ? S("size") : "normal";
-    const loc = await location(key); if (!loc) return json({ error: "no_location", message: "مفيش عنوان مخزن على حساب Bosta" }, 422);
+    let loc = await location(key, acc.locationId); if (!loc) return json({ error: "no_location", message: "مفيش عنوان مخزن على حساب Bosta" }, 422);
     const fee = await quote(key, c.name, loc.city, SIZES[sizeKey].quote).catch(() => null);
     const make = (id: string) => buildCrp({ shipmentId: id, orderUid: String(r.order_uid), sizeKey, items, itemsCount: Math.min(20, Math.max(1, Math.trunc(Number(body.items_count)) || 1)),
-      note: S("note", 300), city: c, districtId: d.id, zoneId: d.zoneId, address, name: String(o.customer_name || "عميل"), phone, phone2: second, locationId: loc.id });
-    if (body.dry_run === true) return json({ ok: true, dry_run: true, fee, request: make("dry-run") });
+      note: S("note", 300), city: c, districtId: d.id, zoneId: d.zoneId, address, name: String(o.customer_name || "عميل"), phone, phone2: second, locationId: loc!.id });
+    if (body.dry_run === true) return json({ ok: true, dry_run: true, fee, account: acc.account, request: make("dry-run") });
 
     const { data: cl, error: ce } = await admin.rpc("return_ship_claim", { p_tenant: tenantId, p_request: r.id, p_user: caller.userId, p_by: caller.name || "موظف",
-      p: { items, size: sizeKey, city_id: c.id, district_id: d.id, fee_quote: fee == null ? "" : String(fee) } });
+      p: { items, size: sizeKey, city_id: c.id, district_id: d.id, fee_quote: fee == null ? "" : String(fee), account: acc.account } });
     if (ce || !cl?.ok) return json({ error: cl?.error || "db", message: MSG[cl?.error as string] || "ماقدرناش نسجّل الشحنة. جرّب تاني" }, ce ? 500 : 409);
     const id = String(cl.id);
+    // محاولة قديمة ردّها ضاع على الحساب التاني والأدمن غيّر الحساب بعدها: نكمّل على **نفس** حسابها، غير كده ممكن مندوبين
+    if (cl.account !== acc.account) {
+      const same = await pickAcc(tenantId, cl.account); const l2 = same && await location(same.key, same.locationId);
+      if (!same || !l2) return json({ error: "no_key", message: "المحاولة الأولى كانت على حساب Bosta تاني مش متاح دلوقتي. قول للأدمن" }, 409);
+      acc = same; key = same.key; loc = l2;
+    }
     const done = async (trk: string, bid: string) => {
       const { error } = await admin.rpc("return_ship_created", { p_id: id, p_tracking: trk, p_carrier_id: bid, p_note: S("public_note", 600) });
       // الشحنة اتعملت فعلًا: الرقم لازم يوصل للموظف حتى لو التسجيل وقع
@@ -241,6 +326,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "bosta_rejected", message: "Bosta رفضت: " + why }, 502);
   } catch (e) {
     if (e instanceof Unreachable) return json({ error: "bosta_unreachable", message: "Bosta مش بترد دلوقتي. جرّب بعد شوية" }, 502);
+    if (e instanceof BadKey) return json({ error: "bad_key", message: "Bosta رفضت مفتاح الحساب. قول للأدمن يراجعه من الإعدادات" }, 502);
     throw e;
   }
 });

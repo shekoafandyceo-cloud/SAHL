@@ -11,24 +11,26 @@ http.createServer(async (q, s) => {
   if (p === '/__log') return out(200, S);
   if (p.startsWith('/bosta')) {
     const b = p.slice(6); S.log.push([q.method, b, body ? JSON.parse(body) : null]);
-    if (q.headers.authorization !== 'local-bosta-key') return out(401, { success: false, message: 'Invalid authorization token or API key' });
+    const ALT = q.headers.authorization === 'local-bosta-alt-key-000000';      // حساب تاني: شحناته لوحده، وأسعاره أقل
+    if (!ALT && q.headers.authorization !== 'local-bosta-key') return out(401, { success: false, message: 'Invalid authorization token or API key' });
     if (S.mode === 'down') return out(503, '<html>down</html>');
-    if (b === '/cities') return good({ list: [{ _id: 'CAI', name: 'Cairo', nameAr: 'القاهره' }, { _id: 'GIZ', name: 'Giza', nameAr: 'الجيزه' }, { _id: 'MAT', name: 'Matrouh', nameAr: 'مرسي مطروح' }] });
+    if (b === '/cities') return good({ list: [{ _id: 'CAI', name: 'Cairo', nameAr: 'القاهره' }, { _id: 'GIZ', name: 'Giza', nameAr: 'الجيزه' }, { _id: 'MAT', name: 'Matrouh', nameAr: 'مرسي مطروح' }, { _id: 'ALX', name: 'Alexandria', nameAr: 'الاسكندريه' }] });
     if (b === '/cities/CAI/districts') return good([{ zoneId: 'z1', zoneOtherName: 'السلام', districtId: 'd1', districtOtherName: 'مدينه السلام', pickupAvailability: true }, { zoneId: 'z1', zoneOtherName: 'السلام', districtId: 'd2', districtOtherName: 'النهضه', pickupAvailability: true }, { zoneId: 'z9', zoneOtherName: 'بدر', districtId: 'd9', districtOtherName: 'مدينه بدر', pickupAvailability: false }]);
     if (b === '/cities/GIZ/districts') return good([{ zoneId: 'g1', zoneOtherName: 'المهندسين', districtId: 'g1', districtOtherName: 'المهندسين', pickupAvailability: true }]);
-    if (b === '/pickup-locations') return good({ total: 1, list: [{ _id: 'LOC1', isDefault: true, address: { city: { name: 'Cairo' } } }] });
-    if (b === '/pricing/shipment/calculator') return good({ priceAfterVat: u.searchParams.get('size') === 'Light Bulky' ? 231.42 : S.fee });
+    if (b === '/pickup-locations') return good(ALT ? { list: [{ _id: 'ALOC1', locationName: 'فرع قديم', isDefault: true, address: { city: { name: 'Giza', nameAr: 'الجيزه' }, district: { _id: 'gx', nameAr: 'الهرم' }, firstLine: 'شارع 1' } }, { _id: 'ALOC2', locationName: 'المخزن', address: { city: { name: 'Cairo', nameAr: 'القاهره' }, zone: { nameAr: 'السلام' }, district: { _id: 'd1', nameAr: 'مدينه السلام' }, firstLine: 'أطلس' } }] }
+      : { list: [{ _id: 'LOC1', locationName: 'المخزن الرئيسي', isDefault: true, address: { city: { name: 'Cairo', nameAr: 'القاهره' }, district: { _id: 'd1', nameAr: 'مدينه السلام' } } }] });
+    if (b === '/pricing/shipment/calculator') return good({ priceAfterVat: u.searchParams.get('size') === 'Light Bulky' ? 231.42 : ALT ? S.fee - 20 : S.fee });
     if (b === '/deliveries' && q.method === 'POST') {
       const j = JSON.parse(body);
       if (S.mode === 'reject') return out(400, { success: false, message: 'districtId is not valid', errorCode: 777 });
       if (S.bosta.some((x) => x.uniqueBusinessReference === j.uniqueBusinessReference)) return out(400, { success: false, message: 'uniqueBusinessReference should be unique' });
       if (S.mode === 'lost_before') return s.destroy();
-      const d = { ...j, _id: 'B' + seq, trackingNumber: String(seq++), type: { code: j.type }, creationTimestamp: Date.now(), state: { code: 10, value: 'Pickup requested' } }; S.bosta.push(d);
+      const d = { ...j, alt: ALT, _id: 'B' + seq, trackingNumber: String(seq++), type: { code: j.type }, creationTimestamp: Date.now(), state: { code: 10, value: 'Pickup requested' } }; S.bosta.push(d);
       if (S.mode === 'lost_after' || S.mode === 'lost_after_blind') return s.destroy();
       return good({ _id: d._id, trackingNumber: d.trackingNumber, state: d.state, message: 'Delivery created successfully!' });
     }
-    if (b === '/deliveries/search') return S.mode === 'lost_after_blind' ? out(500, {}) : good({ count: 0, deliveries: S.bosta });
-    const m = b.match(/^\/deliveries\/business\/(\d+)$/); if (m) return S.state[m[1]] ? good(S.state[m[1]]) : out(404, { success: false, message: 'not found' });
+    if (b === '/deliveries/search') return S.mode === 'lost_after_blind' ? out(500, {}) : good({ count: 0, deliveries: S.bosta.filter((x) => x.alt === ALT) });
+    const m = b.match(/^\/deliveries\/business\/(\d+)$/); if (m && S.bosta.some((x) => x.trackingNumber === m[1] && x.alt !== ALT)) return out(404, { success: false, message: 'not found' }); if (m) return S.state[m[1]] ? good(S.state[m[1]]) : out(404, { success: false, message: 'not found' });
     return out(404, { message: 'nope ' + b });
   }
   if (p.startsWith('/jt/')) {
