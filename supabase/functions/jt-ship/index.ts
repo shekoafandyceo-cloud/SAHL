@@ -30,11 +30,18 @@
 //        jt_ship_in_flight) والصف بيتقري تاني بعد التعليم: اتعدّل بين القراية والتعليم = رفض order_changed.
 //      · ملاحظة فاضية بتتحفظ '' مش NULL (= «من غير ملاحظة» صريحة؛ NULL = الموظف لسه ماختارش) ·
 //        dry_run مابيحفظش الملاحظة.
+//  10. (v10 — 30 ديسمبر، طلب المالك) أوردر الاستبدال (orders.exchange_of) = شحنة **استبدال** عند J&T: expressType "EX"
+//      بدل EZ — المندوب بيسلّم الجديد وياخد القديم في نفس المشوار، وJ&T بترجّع بوليصتين: billCode (الخارجة) +
+//      backBillCode (الراجعة — بتتسجّل في return_shipments وبتتابع في return-ship). اتقاس على الـSandbox:
+//        · exdrDescription (اللي المندوب هياخده) **إجباري** (145003319) = body.take_back · COD مسموح.
+//        · 🔴 J&T **بتقبل نفس txlogisticId مرتين** مع EX (بعكس EZ) = بوليصتين بفلوس. فالحراسة عندنا: حجز ذري على
+//          jt_ship_attempted_at قبل النداء، واستعلام فشل بعد محاولة سابقة = رفض (مش «كمّل كأن مفيش»).
+//      `exchange: false` = شحنة عادية EZ (العميل مش هيرجّع حاجة). السعر: الراجعة = نص الخارجة (اتقاس على 15 استبدال).
 //
-// الحمولة: { order_id, receiver?: {prov, city, area}, weight_kg?, note?, dry_run? }
+// الحمولة: { order_id, exchange?, take_back?, receiver?: {prov, city, area}, weight_kg?, note?, dry_run? }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildRequest, JT_PATHS, jtCall, redactRequest, withBusinessDigest } from "../_shared/jt.ts";
-import { authCaller, cors, defaultEnv, egMobile, json, loadJtConfig, normPlace } from "../_shared/jt-runtime.ts";
+import { authCaller, cors, defaultEnv, egMobile, freshFetch, json, loadJtConfig, normPlace } from "../_shared/jt-runtime.ts";
 import { cleanShipNote, composeRemark } from "../_shared/jt-remark.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -52,7 +59,7 @@ const ADDORDER_REQUIRED = ["expressType", "deliveryType", "goodsType", "operateT
 // نفس القيمة الافتراضية في jt-lookup action=subscribe — لازم يفضلوا متطابقين.
 const TRACE_NODES = "1&3&4&5&6&8&9&10&11&12&13&14&15";
 
-const ORDER_COLS = "id, tenant_id, order_uid, status, tracking_no, customer_name, phone, alt_phone, city, address, product_name, manufacturer_note, var, customer_notes, total_cost, shipping_carrier, carrier_ref, ship_prov, ship_city, ship_area, shipping_weight_kg, jt_ship_attempted_at, jt_ship_error";
+const ORDER_COLS = "id, tenant_id, order_uid, status, tracking_no, customer_name, phone, alt_phone, city, address, product_name, manufacturer_note, var, customer_notes, total_cost, shipping_carrier, carrier_ref, ship_prov, ship_city, ship_area, shipping_weight_kg, jt_ship_attempted_at, jt_ship_error, exchange_of";
 
 async function setError(orderId: string, msg: string) {
   await admin.from("orders").update({ jt_ship_error: msg.slice(0, 500) }).eq("id", orderId);
@@ -184,12 +191,17 @@ Deno.serve(async (req: Request) => {
     if ((pe?.value || "") !== "true") return json({ error: "production_disabled", message: "إنشاء الشحنات على إنتاج J&T مقفول (jt_production_enabled)" }, 423);
   }
   const creds = cfg.creds;
+  // شحنة استبدال (EX): الافتراضي لأي أوردر استبدال، إلا لو الموظف قال «العميل مش هيرجّع حاجة»
+  const isEx = !!order.exchange_of && body.exchange !== false;
+  const takeBack = isEx ? [...cleanShipNote(body.take_back)].slice(0, 200).join("") : "";
+  if (isEx && takeBack.length < 2) return json({ error: "no_take_back", message: "اكتب المندوب هياخد إيه من العميل (المنتج القديم)" }, 422);
   const cod = Number(order.total_cost) || 0;
   const remark = composeRemark(order.product_name, order.manufacturer_note || order.var, shipNote);
 
   const biz = withBusinessDigest({
     txlogisticId: order.id,                        // مرجعنا عندهم = id الأوردر — بيمنع التكرار عند J&T نفسها
-    expressType: String(fields.expressType),
+    expressType: isEx ? "EX" : String(fields.expressType),
+    ...(isEx ? { exdrDescription: takeBack, pickInfo: takeBack } : {}),
     deliveryType: String(fields.deliveryType),
     goodsType: String(fields.goodsType),
     operateType: Number(fields.operateType),
@@ -210,16 +222,36 @@ Deno.serve(async (req: Request) => {
   }, creds);
 
   if (dryRun) {
-    return json({ ok: true, dry_run: true, env, request: redactRequest(buildRequest(cfg, JT_PATHS.addOrder, biz), creds), remark, weight, receiver: { prov, city, area } });
+    return json({ ok: true, dry_run: true, env, request: redactRequest(buildRequest(cfg, JT_PATHS.addOrder, biz), creds), remark, weight, exchange: isEx, receiver: { prov, city, area } });
   }
 
   // ── منع التكرار: محاولة سابقة → اسأل J&T الأول ─────────────────────
+  let dupes: string[] = [];  // كل البوالص اللي J&T شايلاها بنفس رقمنا (EX: المفروض واحدة)
+  let lookupOk = false;      // EX: «مالقيناش» لازم تبقى إجابة من J&T مش عطل في السؤال
   const lookup = async (): Promise<Record<string, unknown> | null> => {
+    lookupOk = false;
     try {
       const q = await jtCall(cfg, JT_PATHS.getOrders, withBusinessDigest({ command: 1, serialNumber: [order.id] }, creds), { timeoutMs: 15000 });
+      lookupOk = q.code === "1";
+      const all = (Array.isArray(q.data) ? q.data : []) as Record<string, unknown>[];
+      dupes = all.map((x) => String(x?.billCode || "")).filter(Boolean);
       const found = firstOrder(q.data);
       return found && found.billCode ? found : null;
     } catch { return null; }
+  };
+  // بوليصة الراجع لشحنة لقيناها من محاولة سابقة: J&T مسجّلاها برقمنا + "-001" (اتقاس على الـSandbox)
+  const lookupBack = async (): Promise<string> => {
+    try {
+      const q = await jtCall(cfg, JT_PATHS.getOrders, withBusinessDigest({ command: 1, serialNumber: [order.id + "-001"] }, creds), { timeoutMs: 15000 });
+      return String(firstOrder(q.data)?.billCode || "").trim();
+    } catch { return ""; }
+  };
+  // الراجعة بتتسجّل بعد الخارجة وبعد ما الفلوس راحت: أي فشل هنا بيتقال للموظف ومابيضيّعش الشحنة
+  const recordBack = async (back: string): Promise<{ back_tracking_no: string | null; back_warning?: string }> => {
+    if (!isEx) return { back_tracking_no: null };
+    if (!back) return { back_tracking_no: null, back_warning: "J&T مارجّعتش رقم بوليصة المنتج القديم. راجعها من موقع J&T." };
+    const { data, error } = await admin.rpc("return_ship_jt_back", { p_exchange_order: orderId, p_back_bill: back, p_items: takeBack, p_by: byName });
+    return error || !data?.ok ? { back_tracking_no: back, back_warning: "بوليصة المنتج القديم " + back + " ماتسجّلتش في سهل. قول للأدمن." } : { back_tracking_no: back };
   };
   // held = اللي J&T شايلاه فعلاً: الشحنة الجديدة = اللي بعتناه دلوقتي · المسترجعة = رد getOrders
   // (remark/itemsValue). مجهول = null ومابنكتبش حاجة بنقول إنها «عند J&T» وإحنا مش متأكدين.
@@ -271,17 +303,27 @@ Deno.serve(async (req: Request) => {
         (remarkDiff ? " ومنتجاتها/ملاحظتها غير الحالية" : "") + " — صلّحها عند J&T أو هنا");
     }
     return json({ ok: true, recovered: true, tracking_no: bill, sorting_code: prior.sortingCode ?? null, fee_estimated: prior.sumFreight ?? null, record: rec, env,
+      exchange: isEx, ...(await recordBack(isEx ? await lookupBack() : "")),
+      ...(isEx && dupes.length > 1 ? { duplicate_bills: dupes, back_warning: "J&T عملت أكتر من شحنة للأوردر ده: " + dupes.join("، ") + ". الغي الزيادة من موقع J&T." } : {}),
       ...(codDiff || remarkDiff ? { mismatch: { cod_jt: heldCod, cod_sahl: cod, remark_differs: remarkDiff } } : {}) });
   };
 
   if (order.jt_ship_attempted_at) {
     const prior = await lookup();
     if (prior) return await recover(prior);
+    // EX: J&T مابترفضش التكرار، فلو مش متأكدين إن المحاولة اللي فاتت ماتعملتش = نقف
+    if (isEx && !lookupOk) return json({ error: "jt_unreachable", message: "فيه محاولة قبل كده وJ&T مش بترد نتأكد منها. جرّب بعد دقيقة، عشان مايتعملش شحنتين." }, 502);
+    // اترفضت صراحةً = يجرّب على طول · لسه شغالة أو J&T مردّتش = دقيقة (الاستعلام ممكن يكون لسه مش شايفها)
+    const lastErr = String(order.jt_ship_error || "");
+    if (isEx && (!lastErr || lastErr.includes("مردّتش")) && Date.now() - Date.parse(String(order.jt_ship_attempted_at)) < 60000) return json({ error: "in_flight", message: "الشحنة بتتعمل دلوقتي من ضغطة تانية. استنى دقيقة واعمل تحديث." }, 409);
   }
   // تعليم المحاولة + مسح الخطأ القديم (save_order_products بتقفل التعديل طول ما المحاولة «في السكة»)،
   // وقراية الصف تاني في نفس الخطوة: لو اتعدّل بعد ما قريناه فوق وقبل القفل = نرفض بدل ما نبعت القديم.
-  const { data: fresh } = await admin.from("orders").update({ jt_ship_attempted_at: new Date().toISOString(), jt_ship_error: null })
-    .eq("id", orderId).select("total_cost, product_name, manufacturer_note, var, tracking_no").maybeSingle();
+  // EX: الحجز ذري (compare-and-set على jt_ship_attempted_at) — ضغطتين في نفس اللحظة = واحدة بس بتكمّل
+  let mark = admin.from("orders").update({ jt_ship_attempted_at: new Date().toISOString(), jt_ship_error: null }).eq("id", orderId);
+  if (isEx) mark = order.jt_ship_attempted_at ? mark.eq("jt_ship_attempted_at", order.jt_ship_attempted_at) : mark.is("jt_ship_attempted_at", null);
+  const { data: fresh } = await mark.select("total_cost, product_name, manufacturer_note, var, tracking_no").maybeSingle();
+  if (isEx && !fresh) return json({ error: "in_flight", message: "الشحنة بتتعمل دلوقتي من ضغطة تانية. استنى دقيقة واعمل تحديث." }, 409);
   if (!fresh || String(fresh.tracking_no || "").trim() || (Number(fresh.total_cost) || 0) !== cod ||
       String(fresh.product_name || "") !== String(order.product_name || "") ||
       String(fresh.manufacturer_note || fresh.var || "") !== String(order.manufacturer_note || order.var || "")) {
@@ -292,7 +334,7 @@ Deno.serve(async (req: Request) => {
   // ── الإنشاء ─────────────────────────────────────────────────────────
   let res;
   try {
-    res = await jtCall(cfg, JT_PATHS.addOrder, biz, { allowCreateInProduction: env === "production", timeoutMs: 25000 });
+    res = await jtCall(cfg, JT_PATHS.addOrder, biz, { allowCreateInProduction: env === "production", timeoutMs: 25000, ...(isEx ? { fetchImpl: freshFetch } : {}) });
   } catch (e) {
     // timeout/شبكة بعد الإرسال — ممكن تكون اتعملت. نسأل قبل ما نعلن فشل.
     const prior = await lookup();
@@ -308,7 +350,8 @@ Deno.serve(async (req: Request) => {
     const bill = String(d.billCode || "").trim();
     if (!bill) { await setError(orderId, "رد J&T من غير billCode"); return json({ error: "no_bill_code", message: "J&T ردّت بنجاح من غير رقم بوليصة", data: d }, 502); }
     const rec = await record(bill, d.sortingCode, d.sumFreight, { remark, cod: Math.round(cod * 100) / 100 });
-    return json({ ok: true, env, tracking_no: bill, sorting_code: d.sortingCode ?? null, fee_estimated: d.sumFreight ?? null, last_center: d.lastCenterName ?? null, record: rec });
+    return json({ ok: true, env, tracking_no: bill, sorting_code: d.sortingCode ?? null, fee_estimated: d.sumFreight ?? null, last_center: d.lastCenterName ?? null, record: rec,
+      exchange: isEx, ...(await recordBack(String(d.backBillCode || "").trim())) });
   }
 
   // تكرار عند J&T (اتعملت قبل كده وردّها ضاع) → نجيب البوليصة ونسجّلها

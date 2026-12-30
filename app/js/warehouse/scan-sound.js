@@ -26,7 +26,7 @@ export var WH_SOUND_META = {
 };
 
 var OUT_CODES = { out_ok: 1, out_leak_fix: 1 };
-var IN_CODES = { in_ok: 1, in_ok_precount: 1, in_ok_leak: 1, in_ok_manual: 1, in_counted: 1, unknown_in: 1 };
+var IN_CODES = { in_ok: 1, in_ok_precount: 1, in_ok_leak: 1, in_ok_manual: 1, in_counted: 1, unknown_in: 1, return_item: 1 };
 var DUP_CODES = { already_out: 1, already_in: 1, unknown_already_in: 1 };
 
 // الخانة لنتيجة من السيرفر — null = الصوت العادي حسب النبرة (وقّف · قرار · …)

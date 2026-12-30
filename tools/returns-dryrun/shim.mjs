@@ -22,6 +22,27 @@ http.createServer(async (q, s) => {
     if (q.method === 'OPTIONS') return out(200, {});
     const body = await read(q);
     let m;
+    if (p === '/__q') {      // supabase-js المتقلّد (ef-supabase-stub.ts) — اسم الجدول والأعمدة بيتفحصوا والقيم parameters
+      if (!svc(q)) return out(401, { message: 'no' });
+      const b = JSON.parse(body.toString()), id = (x) => { if (!/^[a-z_][a-z0-9_]*$/.test(x)) throw new Error('bad ident ' + x); return x; };
+      const pr = [], P = (v) => { pr.push(v !== null && typeof v === 'object' ? JSON.stringify(v) : v); return '$' + pr.length; };
+      const c = await pool.connect();
+      try {
+        await c.query('begin'); await c.query('set local role service_role');
+        if (b.op === 'rpc') {
+          const k = Object.keys(b.a), set = (await c.query('select proretset r from pg_proc where proname=$1', [b.f])).rows[0]?.r;
+          const r = await c.query(`select ${set ? '*' : 'x as r'} from public.${id(b.f)}(${k.map((x) => id(x) + ' => ' + P(b.a[x])).join(', ')}) x`, pr);
+          await c.query('commit'); return out(200, { data: set ? r.rows : r.rows[0]?.r ?? null, error: null });
+        }
+        const cols = b.cols === '*' ? '*' : b.cols.split(',').map((x) => id(x.trim())).join(',');
+        let sql; const wh = () => b.w.length ? ' where ' + b.w.map(([k, o, v]) => v === null ? `${id(k)} is null` : `${id(k)} = ${P(v)}`).join(' and ') : '';
+        if (b.op === 'select') sql = b.count ? `select count(*)::int n from ${id(b.t)}${wh()}` : `select ${cols} from ${id(b.t)}${wh()}${b.limit ? ' limit ' + Number(b.limit) : ''}`;
+        else if (b.op === 'update') { const k = Object.keys(b.v); sql = `update ${id(b.t)} set ${k.map((x) => id(x) + '=' + P(b.v[x])).join(',')}`; if (!b.w.length) throw new Error('update من غير where'); sql += wh() + ` returning ${cols}`; }
+        else { const k = Object.keys(b.v); sql = `insert into ${id(b.t)} (${k.map(id).join(',')}) values (${k.map((x) => P(b.v[x])).join(',')})`; if (b.op === 'upsert') sql += ` on conflict (${b.on.split(',').map((x) => id(x.trim())).join(',')}) do update set ${k.map((x) => `${id(x)}=excluded.${id(x)}`).join(',')}`; }
+        const r = await c.query(sql, pr); await c.query('commit');
+        return out(200, { data: b.count ? null : b.one ? r.rows[0] ?? null : r.rows, count: b.count ? r.rows[0].n : null, error: null });
+      } catch (e) { await c.query('rollback'); return out(400, { message: e.message }); } finally { c.release(); }
+    }
     if ((m = p.match(/^\/rest\/v1\/rpc\/(\w+)$/))) {
       if (!svc(q)) return out(401, { message: 'no' });
       const a = JSON.parse(body.toString() || '{}'), k = Object.keys(a);

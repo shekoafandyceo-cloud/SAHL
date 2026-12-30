@@ -101,7 +101,7 @@
                 // استلام البضاعة (1 ديسمبر — v92): آخر استلامات في نافذة «📥 استلام بضاعة»
                 stock_receipts:'__RECEIPTS',
                 // طلبات الاستبدال والاسترجاع (29 ديسمبر — v96): `__RETURNS_MISSING` = الـmigration لسه ماتطبّقتش
-                v_return_requests:'__RETURNS', return_requests:'__RETURNS', return_request_log:'__RETURN_LOG' };
+                v_return_requests:'__RETURNS', return_requests:'__RETURNS', return_request_log:'__RETURN_LOG', return_shipments:'__RETURN_SHIPS' };
     var rows = (DYN[table] ? (window[DYN[table]] || []) : (TABLES[table] || [])).slice();
     // منتجات المخزون بهوك اختياري — لو الاختبار محقّنش __STOCK بيفضل الصف
     // الافتراضي القديم بالحرف (نفس نمط __MOVEMENTS بس بـ fallback مش [])
@@ -212,7 +212,7 @@
     // 🔴 جداول الاستثناءات: كل الفلاتر بتتطبّق فعلاً زي PostgREST (eq/gte/lt/in/is + order + limit)
     // — ستب بيرجّع كل الصفوف مهما اتطلب = أي فحص على الفترة أو المزامنة التدريجية بيعدّي أعمى (درس 33).
     // ونسخ مش نفس المراجع: الكود بيكتب حقول على الصفوف (`_t` · `_ymd`).
-    if(table === 'v_jt_issues' || table === 'jt_issues' || table === 'jt_issue_log' || table === 'wa_ofd_sends' || table === 'wa_ai_drafts' || table === 'v_return_requests' || table === 'return_requests' || table === 'return_request_log'){
+    if(table === 'v_jt_issues' || table === 'jt_issues' || table === 'jt_issue_log' || table === 'wa_ofd_sends' || table === 'wa_ai_drafts' || table === 'v_return_requests' || table === 'return_requests' || table === 'return_request_log' || table === 'return_shipments'){
       rows = rows.map(function(r){ return Object.assign({}, r); });
       (st.f || []).forEach(function(f){
         rows = rows.filter(function(r){

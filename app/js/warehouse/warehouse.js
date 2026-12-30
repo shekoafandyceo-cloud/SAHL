@@ -127,6 +127,7 @@ var WH_TEXT = {
   already_in:                ['🔁 المرتجع ده اتضرب قبل كده', 'مفيش حاجة اتضافت تاني.'],
   not_a_return:              ['⛔ ده مش مرتجع', 'J&T عمرها ما استلمت الطرد ده.'],
   not_found:                 ['🚨 بوليصة J&T مش متسجلة في سهل', 'غالباً استبدال اتعمل من داشبورد J&T — لو ده المنتج اللي رجعلنا: «📥 سجّل المنتج اللي رجع». لو طرد خارج اتعمل من بوابة J&T: متسجّلوش — قول للأدمن.'],
+  return_item:               ['📦 ده منتج راجع من عميل', 'افتح الطرد وافحصه، وبعدين اختار: سليم ولا فيه عيب.'],
   unknown_in:                ['📥 المنتج اللي رجع اتسجّل في المخزن', 'بوليصة J&T مش متسجلة في سهل — اتضاف للمخزن يدوي. لو اتسجّل غلط اتراجع.'],
   unknown_already_in:        ['🔁 البوليصة دي اتسجّلت قبل كده', 'المنتج اللي رجع عليها اتضاف للمخزن — مفيش حاجة اتضافت تاني.'],
   // (المراجعة) كانت بتقول «اتراجع عن التسجيل واضربها تاني» — والضربة دي بتعدّي خروج على أوردر يدوي (مالوش مسحات J&T):
@@ -369,7 +370,7 @@ function renderAttn(){
       + '<span class="wh-attn-acts">'
       + (opts.indexOf('in') >= 0 ? '<button type="button" class="wh-btn wh-btn-in wh-btn-sm" data-wh-act="force-in" data-attn="' + a.id + '">↩️ مرتجع</button>' : '')
       + (opts.indexOf('out') >= 0 ? '<button type="button" class="wh-btn wh-btn-out wh-btn-sm" data-wh-act="force-out" data-attn="' + a.id + '">📦 خارج</button>' : '')
-      + (r.code === 'not_found' && r.tracking_no ? '<button type="button" class="wh-btn wh-btn-in wh-btn-sm" data-wh-act="unk-open" data-code="' + esc(r.tracking_no) + '">📥 سجّله</button>' : '')
+      + ((r.code === 'not_found' || r.code === 'return_item') && r.tracking_no ? '<button type="button" class="wh-btn wh-btn-in wh-btn-sm" data-wh-act="unk-open" data-code="' + esc(r.tracking_no) + '">📥 سجّله</button>' : '')
       + '<button type="button" class="wh-btn wh-btn-ghost wh-btn-sm" data-wh-act="attn-ok" data-attn="' + a.id + '">✓ شفته</button>'
       + '</span></div>';
   }
@@ -420,6 +421,12 @@ export function whCardHtml(res, it, attnId){
     var unkPrev = res.code === 'unknown_already_in' || res.code === 'unknown_conflict';
     h += '<div class="wh-r-prev">' + (unkPrev ? '📥 اتسجّل يدوي ' : 'اتضرب ') + esc(whDayTime(res.prev.at)) + (res.prev.by ? ' · بإيد ' + esc(res.prev.by) : '') + '</div>';
   }
+  // (v97) القطعة الراجعة: من أنهي أوردر، والعميل قال إيه — والمخزون مابيتحركش غير بعد اختيار «سليم»
+  if(res.ret){
+    h += '<div class="wh-r-ret"><b>' + (res.ret.kind === 'return' ? '↩️ استرجاع' : '🔁 استبدال') + ' أوردر #' + esc(res.ret.order_uid || '') + '</b>'
+      + (res.ret.items ? '<br>المفروض جوّه: ' + esc(res.ret.items) : '') + (res.ret.description ? '<br>العميل قال: ' + esc(res.ret.description) : '')
+      + (res.ret.inspected === 'damaged' ? '<br>⚠️ متسجّل قبل كده «فيه عيب»' : '') + '</div>';
+  }
   var lines = Array.isArray(res.lines) ? res.lines : [];
   if(lines.length){
     h += '<ul class="wh-r-lines">';
@@ -460,6 +467,10 @@ export function whCardHtml(res, it, attnId){
   // (v78) بوليصة J&T مش في سهل = «سجّل المنتج اللي رجع» (أي موظف) · والتسجيل نفسه بيتراجع بدالته (مالوش أوردر)
   if(res.code === 'not_found' && res.tracking_no){
     acts += '<button type="button" class="wh-btn wh-btn-in" data-wh-act="unk-open" data-code="' + esc(res.tracking_no) + '">📥 سجّل المنتج اللي رجع</button>';
+  }
+  if(res.code === 'return_item' && res.tracking_no){
+    acts += '<button type="button" class="wh-btn wh-btn-in" data-wh-act="unk-open" data-code="' + esc(res.tracking_no) + '">✅ سليم، ضيفه للمخزن</button>'
+      + '<button type="button" class="wh-btn" data-wh-act="ret-bad" data-code="' + esc(res.tracking_no) + '">⚠️ فيه عيب، متضيفوش</button>';
   }
   if(res.scan_id && res.applied && (res.dir === 'out' || res.dir === 'in') && !res.dry){
     acts += '<button type="button" class="wh-btn wh-btn-ghost" data-wh-act="undo" data-scan="' + esc(String(res.scan_id)) + '"'
@@ -1178,7 +1189,7 @@ function onClick(e){
   var a = t.getAttribute('data-wh-act');
   // 🔴 دبل كليك: الضغطة الأولى بتشيل الصف والقايمة بتطلع لفوق — التانية كانت بتقع على الصف اللي بعده
   // (تقفل تحذير «ملغي» أو تفرض طرد تاني). الضغطة التانية من نفس الدبل كليك بتترمي.
-  if(e.detail > 1 && /^(force-in|force-out|attn-ok|attn-clear|ship-anyway|undo|leak-out|leak-dismiss|pick|orphans-send|unk-open)$/.test(a)) return;
+  if(e.detail > 1 && /^(force-in|force-out|attn-ok|attn-clear|ship-anyway|undo|leak-out|leak-dismiss|pick|orphans-send|unk-open|ret-bad)$/.test(a)) return;
   if(a === 'force-in') whForce('in', t.getAttribute('data-attn'));
   else if(a === 'force-out') whForce('out', t.getAttribute('data-attn'));
   else if(a === 'attn-ok') attnOk(t.getAttribute('data-attn'));
@@ -1187,6 +1198,7 @@ function onClick(e){
   else if(a === 'ship-anyway') whShipAnyway();
   else if(a === 'undo') whUndo(t.getAttribute('data-scan'), t.getAttribute('data-kind'));
   else if(a === 'unk-open'){ unlockAudio(); unkOpen(t.getAttribute('data-code')); return; }
+  else if(a === 'ret-bad'){ whReturnBad(t); return; }
   else if(a === 'receive'){ if(e.detail > 1) return; whReceive(); return; }
   else if(a === 'pick'){ var c = t.getAttribute('data-code'); if(c){ unlockAudio(); whEnqueue(c, { src: 'manual' }); } }
   else if(a === 'leak-out') whLeakAct(t.getAttribute('data-oid'), 'out');
@@ -1196,6 +1208,18 @@ function onClick(e){
   else if(a === 'focus') focusInput(true);
   else if(a === 'cam'){ var ci = $id('wh-cam-in'); if(ci) ci.click(); return; }
   if(whTab === 'scan' && a !== 'undo' && a !== 'ship-anyway' && a !== 'leak-out' && a !== 'leak-dismiss') focusInput();
+}
+
+// (v97) «فيه عيب»: علامة على طلب العميل بس — مفيش حركة مخزون. الغلطة بتتصلّح بضرب الطرد تاني واختيار «سليم»
+function whReturnBad(btn){
+  var code = btn.getAttribute('data-code'); if(!code || !sb) return;
+  btn.disabled = true;
+  Promise.resolve(sb.rpc('wh_return_damaged', { p_code: code })).then(function(r){
+    var d = (r && !r.error && r.data) || {};
+    if(!d.ok){ btn.disabled = false; toast(d.code === 'already_stocked' ? 'المنتج ده اتضاف للمخزن خلاص. اتراجع عن التسجيل الأول' : 'مااتسجّلش. جرّب تاني', 'er'); return; }
+    toast('اتسجّل «فيه عيب» على أوردر #' + (d.order_uid || '') + '، ومفيش حاجة اتضافت للمخزن', 'ok');
+    btn.textContent = '✓ اتسجّل فيه عيب'; focusInput();
+  }, function(e){ btn.disabled = false; swallow('warehouse/return-bad', e); toast('النت فصل. جرّب تاني', 'er'); });
 }
 
 // «📥 استلام بضاعة» (v92) من صفحة السكانر — نفس نافذة صفحة المخزون. السكانر لو ضرب وهي مفتوحة: الكود بييجي هنا
@@ -1220,7 +1244,7 @@ function whReceiveScan(code){
 // نتيجة التسجيل بتمشي زي أي سكان (الكارت · السجل · «وصل» · القوايم)
 // (المراجعة) الرد وصل بعد ما طرد تاني اتضرب = الكارت بتاع الطرد التاني (F9/F10 على قراره) — النتيجة في السجل والصوت بس
 function unkOpen(code){
-  whUnknownOpen(code, function(res){
+  whUnknownOpen(code, whCard && whCard.code === code && whCard.res ? whCard.res.ret : null, function(res){
     if((whCard && whCard.code && whCard.code !== code) || whQueue.length){
       onResult({ cid: 'unk', code: code }, res, { noCard: true });
       toast('📥 تسجيل ' + code + ' اتم — النتيجة في «سكانات النهارده»', res && res.applied ? 'ok' : 'er');

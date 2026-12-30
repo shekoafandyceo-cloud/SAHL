@@ -161,6 +161,20 @@ export function normPlace(s: string): string {
     .replace(/^ال/, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+/** fetch باتصال جديد (من غير pool) لنداءات الإنشاء اللي بفلوس.
+ *  🔴 اتقاس 30 ديسمبر: Deno **بيعيد إرسال الـPOST لوحده** لو الاتصال كان معاد استخدامه والسيرفر قفله بعد ما استلم الطلب
+ *  (السيرفر بيشوف طلبين والكود بيشوف غلطة واحدة). على اتصال جديد مابيحصلش. مهم مع EX عشان J&T بتقبل نفس الرقم مرتين. */
+export const freshFetch: typeof fetch = (input, init) => {
+  // deno-lint-ignore no-explicit-any
+  let client: any = null;
+  // deno-lint-ignore no-explicit-any
+  try { client = (Deno as any).createHttpClient?.({ poolMaxIdlePerHost: 0 }) ?? null; } catch { client = null; }
+  // deno-lint-ignore no-explicit-any
+  const p = fetch(input, (client ? { ...init, client } : init) as any);
+  if (client) p.then((r) => r.clone().arrayBuffer()).catch(() => {}).finally(() => { try { client.close(); } catch { /* اتقفل */ } });
+  return p;
+};
+
 export function nowIso(): string {
   return new Date().toISOString();
 }

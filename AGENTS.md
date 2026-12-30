@@ -288,6 +288,19 @@ END$$;
 (وقت التسجيل كان `logistics/trace` بيرجّع `details: []` للخمسة — يعني الصمت
 ساعتها كان معناه «مفيش مسح اتعمل لسه» مش «التسجيل فشل». الفرق ده اتقاس مش اتفترض.)
 
+## ⏳ v97 — 🚚 شحنة الاستبدال (J&T) والاسترجاع (Bosta) من الطلب نفسه (30 ديسمبر — طلب المالك) · ⏳ **مش على الحي**: مستنية موافقته على الشكل ونتيجة التجربة
+
+- **استبدال:** أوردر `exchange_of` بيتشحن `expressType: "EX"` (`jt-ship` v10) = بوليصتين: `billCode` (الجديد) + `backBillCode` (القديم، COD صفر). `exdrDescription` إجباري. سعر الراجعة = **نص** الخارجة (اتقاس). الطباعة = PDF بتاع J&T نفسه (`return-ship` ← `awb`)، مش القالب بتاعنا.
+- 🔴 **J&T بتقبل نفس `txlogisticId` مرتين مع EX** (اتقاس في الـsandbox): القفل عندنا (compare-and-set على `jt_ship_attempted_at`). و🔴 **Deno بيعيد إرسال الـPOST لوحده** على اتصال معاد استخدامه، فالإنشاء بـ`freshFetch`.
+- **استرجاع:** `return-ship` ← Bosta type 25، COD صفر (مابيقبلش تحصيل، فالشحن اللي على العميل بيتحوّل أو يتخصم). المفتاح من `tenants.shipping_api_key`. `uniqueBusinessReference` = id الحجز.
+- **الجدول** `return_shipments`: صف لكل قطعة راجعة، شحنة حيّة واحدة لكل طلب. المزامنة: `return-ship` `sync` بـpg_cron كل 30 دقيقة (`x-diag-token`).
+- 🔴 **المخزون مابيتحركش بحالة شركة الشحن**: سكان عبدالله ← `return_item` ← «سليم» (`wh_unknown_in`) أو «فيه عيب» (`wh_return_damaged`، علامة بس).
+- **الواجهة:** `js/returns/ship-back.js` · `js/orders/exchange-awb.js` · `js/core/edge.js` + تعديل `returns.js` · `ship.js` · `order-form.js` · `awb.js` · السكانر.
+- **الفحص:** `tools/returns-dryrun/test-ship.mjs` 72 (دوال حقيقية + شركات شحن متقلّدة) · `tools/test-returns-ship.mjs` 29 (الشاشة). مفيش شحنة حقيقية اتعملت.
+- **ترتيب النشر:** migration ← `return-ship` ← `jt-ship` v10 ← الـcron ← `sahl-app-v97.zip`. الرجوع: `sahl-app-v96.zip` + `jt-ship` v9 (الـmigration إضافات بس وآمنة تفضل).
+- **لسه:** تكلفة الراجعة متسجّلة على الشحنة (`fee_final`) ومش داخلة تقرير الربح · إلغاء الشحنة من موقع شركة الشحن.
+- **زرار الشات والبوت (30 ديسمبر مساءً، على الحي):** زرار «استبدال او استرجاع» في الردود الجاهزة، والبوت بيبعت لينك صفحة الطلبات (`ai_settings.facts.returns`).
+
 ## ⏳ v96 — 🔁 طلبات الاستبدال والاسترجاع: صفحة العميل + تاب في سهل (29 ديسمبر — طلب المالك) · ✅ السيرفر على الحي 30 ديسمبر 1:34 صباحًا بموافقته · ✅ الصفحة على `returns.3ataba.com` و`sahl-app-v96.zip` على الحي 30 ديسمبر 8:51 صباحًا (من Chrome المالك بموافقته) · ⏳ زرار الشات بعد التجربة على الحي
 
 - **صفحة العميل** `returns-site/` ← Cloudflare **Pages** على `returns.3ataba.com` (صفحات EasyOrders محرر نص بس، مفيهاش فورم). بتكلم `return-form` بس، والـ`_headers` فيها CSP. `window.__RETURNS_MOCK` للمعاينة بس.

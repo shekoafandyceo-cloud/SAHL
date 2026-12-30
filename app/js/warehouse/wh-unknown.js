@@ -39,11 +39,12 @@ function wireEsc(){
   document.addEventListener('keydown', function(e){ if(st && e.key === 'Escape' && !st.busy) close(); });
 }
 
-export function whUnknownOpen(code, onRes){
+// ret (v97): الطرد ده شحنة راجعة مسجّلة عندنا (order_uid · items) — null = بوليصة مش معروفة زي الأول
+export function whUnknownOpen(code, ret, onRes){
   if(!code) return;
   wireEsc();
   if(st && st.code === code){ render(); return; }
-  st = { code: code, cid: uuid(), items: [], busy: false, onRes: onRes, openedAt: Date.now() };
+  st = { code: code, cid: uuid(), items: [], busy: false, ret: ret || null, onRes: onRes, openedAt: Date.now() };
   render();
   loadProducts();
 }
@@ -128,9 +129,11 @@ function render(){
   var old = el.querySelector('.wh-unk-list'), top = old ? old.scrollTop : 0;
   var h = '<div class="wh-unk-box" role="dialog" aria-label="سجّل المنتج اللي رجع">'
     + '<div class="wh-unk-h"><b>📥 سجّل المنتج اللي رجع</b><button type="button" class="wh-btn wh-btn-ghost wh-btn-sm" data-whu="close" aria-label="اقفل">✖</button></div>'
-    + '<div class="wh-unk-code">بوليصة J&amp;T مش متسجلة في سهل: <span class="wh-ltr" dir="ltr">' + esc(st.code) + '</span></div>'
+    + (st.ret ? '<div class="wh-unk-code">راجع من أوردر <b>#' + esc(st.ret.order_uid || '') + '</b> · <span class="wh-ltr" dir="ltr">' + esc(st.code) + '</span></div>'
+      + '<div class="wh-hint">' + (st.ret.items ? 'المفروض جوّه: <b>' + esc(st.ret.items) + '</b>. ' : '') + 'اختار المنتج اللي في إيدك فعلًا (واللون) والعدد، وهيتضاف للمخزن.</div>'
+    : '<div class="wh-unk-code">بوليصة J&amp;T مش متسجلة في سهل: <span class="wh-ltr" dir="ltr">' + esc(st.code) + '</span></div>'
     + '<div class="wh-hint">غالباً استبدال اتعمل من داشبورد J&amp;T — ده المنتج اللي رجعلنا. اختار المنتج اللي في الطرد (واللون) والعدد، وهيتضاف للمخزن. '
-    + '<b>لو ده طرد خارج</b> اتعمل من بوابة J&amp;T: متسجّلوش — قول للأدمن.</div>'
+    + '<b>لو ده طرد خارج</b> اتعمل من بوابة J&amp;T: متسجّلوش — قول للأدمن.</div>')
     + '<div class="wh-unk-list">' + prodButtons() + '</div>'
     + '<div class="wh-unk-sel">' + selHtml() + '</div>'
     + '<div class="wh-unk-acts">'

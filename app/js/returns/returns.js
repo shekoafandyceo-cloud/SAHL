@@ -20,12 +20,14 @@ import { toast } from '../core/toast.js';
 import { veilDone } from '../core/veil.js';
 import { copyTextToClipboard } from '../ui/clipboard.js';
 import { currentRole, currentTenantId } from '../auth/auth.js';
-import { statusLabel } from '../core/constants.js';
+import { CANCELLED_STATUSES, RETURNED_STATUSES, statusIn, statusLabel } from '../core/constants.js';
 import { tourActive } from '../tour/tour.js';
 import { openDetail } from '../orders/detail.js';
 import { openOrderForm } from '../orders/order-form.js';
 import { waIdFromPhone, waRequestOpenChat } from '../inbox/inbox.js';
 import { showPage } from '../main.js';
+import { printExchangeAwb } from '../orders/exchange-awb.js';
+import { openPickup, sbCanPickup, sbHtml, sbLive, sbRefresh } from './ship-back.js';
 
 var RT_LIMIT = 400;
 var RT_POLL_MS = 60000;
@@ -207,7 +209,8 @@ function rtCard(r, now){
     + (r.late ? '<span class="rt-pill warn">⏰ عدّى المدة</span>' : '')
     + (!r.delivered_at ? '<span class="rt-pill warn">📍 مكانش متسجّل إنه اتسلّم وقت الطلب</span>' : '')
     + (left != null ? '<span class="rt-pill' + (left <= 2 ? ' bad' : '') + '">💸 ' + (left > 0 ? 'باقي ' + rtDaysTxt(left) + ' على آخر ميعاد لرد الفلوس' : left === 0 ? 'آخر ميعاد لرد الفلوس النهارده' : 'ميعاد رد الفلوس عدّى من ' + rtDaysTxt(-left)) + '</span>' : '');
-  var ex = (r.exchange_orders || []).map(function(e){ return '<button type="button" class="jx-link" data-rt="open-ex" data-oid="' + esc(e.id) + '">🔁 أوردر الاستبدال #' + esc(e.uid) + '</button> <span class="jx-muted">' + esc(statusLabel(e.status)) + '</span>'; }).join('<br>');
+  var ex = (r.exchange_orders || []).map(function(e){ return '<button type="button" class="jx-link" data-rt="open-ex" data-oid="' + esc(e.id) + '">🔁 أوردر الاستبدال #' + esc(e.uid) + '</button> <span class="jx-muted">' + esc(statusLabel(e.status)) + (!e.tracking_no && !rtDead(e.status) ? ' · لسه ماتشحنش، افتحه ودوس «🚚 شحن J&T»' : '') + '</span>'
+    + (e.tracking_no ? ' <button type="button" class="jx-link" data-rt="ex-print" data-oid="' + esc(e.id) + '" data-uid="' + esc(e.uid) + '">🖨️ اطبع البوليصتين</button>' : ''); }).join('<br>');
   var media = (r.files || []).map(function(f, i){
     return f.kind === 'video' ? '<button type="button" class="rt-th rt-vid" data-rt="media" data-i="' + i + '" title="شغّل الفيديو">▶<small>' + num(Math.max(1, Math.round(f.size / 1048576))) + ' ميجا</small></button>'
       : '<button type="button" class="rt-th" data-rt="media" data-i="' + i + '" title="كبّر الصورة"><img alt="صورة ' + (i + 1) + ' من العميل" loading="lazy" data-path="' + esc(f.path) + '"' + (rtUrls[f.path] ? ' src="' + esc(rtUrls[f.path].u) + '"' : '') + '></button>';
@@ -223,21 +226,26 @@ function rtCard(r, now){
     + '<button type="button" class="jx-copy" data-rt="copy" title="نسخ الموبايل">⧉</button>' + (r.city ? ' · ' + esc(r.city) : '') + '</div>'
     + '<div class="jx-line">' + esc(r.product_name || '—') + (paid != null ? ' · ' + num(paid) + ' ج' : '') + '</div>'
     + '<div class="jx-line jx-muted">اتقدّم ' + esc(fmtDT(r.created_at)) + (r.delivered_at ? ' · استلم الأوردر ' + esc(fmtDT(r.delivered_at)) : '') + '</div>'
-    + (ex ? '<div class="jx-line">' + ex + '</div>' : '') + '</div>'
+    + (ex ? '<div class="jx-line">' + ex + '</div>' : '') + '</div>' + sbHtml(r)
     + '<div class="rt-foot"><button type="button" class="jx-btn jx-chat" data-rt="chat">💬 شات</button>'
-    + (r.kind === 'exchange' && ['approved', 'pickup', 'inspect'].indexOf(r.status) >= 0 && !(r.exchange_orders || []).length ? '<button type="button" class="jx-btn" data-rt="exchange">🔁 اعمل أوردر الاستبدال</button>' : '')
+    + (r.kind === 'exchange' && ['approved', 'pickup', 'inspect'].indexOf(r.status) >= 0 && !(r.exchange_orders || []).some(function(e){ return !rtDead(e.status); }) ? '<button type="button" class="jx-btn rt-go" data-rt="exchange">🔁 اعمل أوردر الاستبدال</button>' : '')
+    + (sbCanPickup(r) ? '<button type="button" class="jx-btn rt-go" data-rt="pickup">🚚 اطلب مندوب Bosta</button>' : '')
     + '<button type="button" class="jx-btn" data-rt="log">📜 السجل</button></div>'
     + '<div class="rt-log" data-log="' + esc(r.id) + '"' + (rtLogOpen[r.id] ? '' : ' hidden') + '>' + (rtLogOpen[r.id] || '') + '</div></div>'
     + rtActHtml(r) + '</div></article>';
 }
+// أوردر استبدال اتلغى أو رجع = العميل محتاج واحد جديد
+function rtDead(s){ return statusIn(s, CANCELLED_STATUSES) || statusIn(s, RETURNED_STATUSES); }
 function rtActHtml(r){
   var dr = rtDrafts[r.id] || {}, next = rtNextFor(r.status, currentRole === 'admin'), off = rtSaving[r.id] ? ' disabled' : '';
-  var main = next[0], h = '<div class="jx-act rt-act">';
+  // فيه زرار شحنة أزرق على الكارت = هو الخطوة الأساسية، و«المندوب هيستلم» بقى للي اتطلب برّه سهل
+  var byHand = r.status === 'approved' && (sbCanPickup(r) || r.kind === 'exchange' && !sbLive(r));
+  var main = byHand ? null : next[0], h = '<div class="jx-act rt-act">';
   if(r.public_note) h += '<div class="rt-seen"><b>العميل شايف دلوقتي:</b> ' + esc(r.public_note) + '</div>';
   if(next.length) h += '<label class="jx-field"><span class="jx-lbl">👁️ رسالة للعميل (بتظهر له في صفحة المتابعة)</span><textarea class="jx-note rt-pub" maxlength="600" rows="2" placeholder="مثال: المندوب هيعدّي عليك يوم الأحد من 12 لـ 5">' + esc(dr.pub || '') + '</textarea></label>';
   h += '<label class="jx-field"><span class="jx-lbl">🔒 ملاحظة للفريق بس</span><textarea class="jx-note rt-staff" maxlength="2000" rows="2">' + esc(dr.staff != null ? dr.staff : (r.staff_note || '')) + '</textarea></label><div class="jx-btns">';
   h += next.map(function(to){
-    return '<button type="button" class="jx-btn' + (to === main ? ' rt-main' : to === 'rejected' || to === 'cancelled' ? ' rt-no' : '') + '" data-rt="move" data-to="' + to + '"' + off + '>' + rtActLabel(to, r.kind, r.status) + '</button>';
+    return '<button type="button" class="jx-btn' + (to === main ? ' rt-main' : to === 'rejected' || to === 'cancelled' ? ' rt-no' : '') + '" data-rt="move" data-to="' + to + '"' + off + '>' + (byHand && to === 'pickup' ? '✍️ المندوب اتطلب برّه سهل' : rtActLabel(to, r.kind, r.status)) + '</button>';
   }).join('');
   h += '<button type="button" class="jx-btn" data-rt="save"' + off + '>💾 احفظ الكلام بس</button></div>';
   if(r.handled_by_name) h += '<div class="jx-muted">آخر تعديل: ' + esc(r.handled_by_name) + ' · ' + esc(fmtDT(r.updated_at)) + '</div>';
@@ -295,11 +303,14 @@ export function rtSave(r, to){
       loadReturns();
     }, function(e){ delete rtSaving[r.id]; swallow('returns/save', e); toast('النت فصل. جرّب تاني', 'er'); rtRender(true); });
   };
-  if(to === 'done' || to === 'rejected' || to === 'cancelled'){
+  // مندوب مطلوب ولسه مااخدش المنتج: قفل الطلب هنا مابيلغيش الشحنة عندهم
+  var lv = sbLive(r), warn = lv && lv.state !== 'arrived' && (to === 'cancelled' || (to === 'approved' && r.status === 'pickup'))
+    ? '\n⚠️ فيه شحنة ' + (lv.carrier === 'jt' ? 'J&T' : 'Bosta') + ' لسه شغالة' + (lv.tracking_no ? ' (' + lv.tracking_no + ')' : '') + '. إلغاءها بيتعمل من موقعهم، الزرار ده مابيلغيهاش.' : '';
+  if(to === 'done' || to === 'rejected' || to === 'cancelled' || warn){
     showModal({ icon: to === 'done' ? '🏁' : '⚠️', title: rtActLabel(to, r.kind, r.status) + ' · أوردر #' + r.order_uid,
       sub: to === 'done' ? (r.kind === 'return' ? 'أكّد إن المبلغ اتحوّل للعميل فعلًا. هيشوف «فلوسك رجعت».' : 'أكّد إن المنتج البديل وصل للعميل. هيشوف «الاستبدال تم».')
-        : to === 'rejected' ? 'العميل هيشوف الرفض والسبب: «' + v.pub + '»' : 'العميل هيقدر يقدّم طلب جديد على نفس الأوردر.',
-      okLabel: 'تأكيد', okColor: to === 'done' ? null : 'var(--red)', onOk: go });
+        : to === 'rejected' ? 'العميل هيشوف الرفض والسبب: «' + v.pub + '»' : to === 'cancelled' ? 'العميل هيقدر يقدّم طلب جديد على نفس الأوردر.' + warn : 'الطلب هيرجع «اتوافق عليه».' + warn,
+      okLabel: 'تأكيد', okColor: to === 'done' || to === 'approved' ? null : 'var(--red)', onOk: go });
     return;
   }
   go();
@@ -320,7 +331,7 @@ function rtToggleLog(id){
 function rtExchange(r){
   sb.from('orders').select('*').eq('id', r.order_id).eq('tenant_id', currentTenantId).single().then(function(o){
     if(o.error || !o.data){ toast('الأوردر الأصلي مش موجود', 'er'); return; }
-    openOrderForm({ mode: 'exchange', order: o.data });
+    openOrderForm({ mode: 'exchange', order: o.data, request: { reason: r.reason, freight: Number(r.jt_freight) || 0 } });
   });
 }
 function rtChat(r){
@@ -347,6 +358,10 @@ export function initReturns(){
     else if(a === 'order'){ if(r.order_id) openDetail(r.order_id); else toast('الأوردر ده اتمسح من سهل', 'er'); }
     else if(a === 'open-ex') openDetail(b.getAttribute('data-oid'));
     else if(a === 'exchange') rtExchange(r);
+    else if(a === 'pickup') openPickup(r, loadReturns);
+    else if(a === 'ex-print') printExchangeAwb(b.getAttribute('data-oid'), b.getAttribute('data-uid'));
+    else if(a === 'ship-copy') copyTextToClipboard(b.getAttribute('data-trk'), 'رقم الشحنة');
+    else if(a === 'ship-refresh') sbRefresh(b.getAttribute('data-sid'), b, loadReturns);
   });
   pg.addEventListener('input', function(e){
     var t = e.target;

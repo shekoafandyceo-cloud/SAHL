@@ -584,7 +584,7 @@ const cal = (r, cond, msg) => {
   cal(r, () => !r.btn, 'معايرة (ح) زرار الكارت اتشال → 5 وقع');
 }
 {
-  const r = await unknown({ wh: s => s.replace("      + (r.code === 'not_found' && r.tracking_no ? '<button", "      + (false ? '<button") }).catch(e => ({ err: String(e) }));
+  const r = await unknown({ wh: s => s.replace("      + ((r.code === 'not_found' || r.code === 'return_item') && r.tracking_no ? '<button", "      + (false ? '<button") }).catch(e => ({ err: String(e) }));
   cal(r, () => !r.attnBtn, 'معايرة (ط) زرار «محتاجة انتباهك» اتشال → 5 وقع');
 }
 {

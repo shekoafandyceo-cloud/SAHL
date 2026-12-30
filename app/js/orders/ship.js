@@ -25,6 +25,7 @@ import { all, fil, ordersSetSelected, sel } from './state.js';
 import { renderTable } from './table.js';
 import { doFilter, rtExpectEnd, rtExpectLocal, rtNoteLightRefresh, rtNoteLocalCommit } from './orders.js';
 import { printJtAwb } from './jt-awb.js';
+import { printExchangeAwb } from './exchange-awb.js';
 import { productsEditorDirty } from './products-editor.js';
 import { cleanShipNote, composeRemark, NOTE_PREFIX, REMARK_MAX } from './jt-remark.js';
 import { num } from '../core/format.js';
@@ -332,6 +333,9 @@ function jtModalEl(){
     // ملاحظة البوليصة (3 أكتوبر — قرار المالك): متعبّية من ملاحظة العميل والموظف يعدّلها أو يمسحها.
     // 🔴 الملاحظات الداخلية بين الموظفين عمرها ما بتيجي هنا (فيها تفاصيل دفع وكلام مش للعميل).
     + '<label class="jt-note-lbl">ملاحظة على البوليصة (اختياري — بتتطبع وبتتبعت لـJ&T)<textarea class="fsel" id="jt-note-in" rows="2" maxlength="300" placeholder="مثال: الاتصال قبل الوصول"></textarea></label>'
+    // (v97) أوردر استبدال: J&T بتعمل بوليصتين (الجديد رايح + القديم راجع) والمندوب بياخد القديم وهو بيسلّم
+    + '<div class="jt-ex" id="jt-ex" style="display:none"><label class="jt-ex-t"><input type="checkbox" id="jt-ex-on"> 🔁 المندوب ياخد القديم من العميل وهو بيسلّم الجديد</label>'
+    + '<label class="jt-note-lbl" id="jt-ex-w">ياخد إيه بالظبط<input class="fsel" id="jt-take" type="text" maxlength="200"></label></div>'
     + '<div class="jt-note" id="jt-note"></div>'
     + '<div class="jt-err" id="jt-err"></div>'
     + '<div class="dacts"><button class="abtn ok" id="jt-go">إنشاء البوليصة عند J&T</button><button class="abtn" id="jt-cancel">إلغاء</button></div>'
@@ -345,6 +349,9 @@ function jtModalEl(){
 }
 function jtClose(){ var bd = $id('jt-modal'); if(bd) bd.classList.remove('open'); }
 
+// اللي العميل بيرجّعه: فورم الاستبدال بيكتبه في ملاحظة العميل («— المنتج القديم: …»)
+export function takeBackFromNote(n){ var m = String(n || '').match(/المنتج القديم:\s*([^\n]+)/); return m ? m[1].trim().slice(0, 200) : ''; }
+
 async function jtShipFlow(ord){
   var bd = jtModalEl();
   bd.classList.add('open');
@@ -357,6 +364,15 @@ async function jtShipFlow(ord){
   // (jt-ship v7 بيحفظها '' مش NULL) — من غير الفرق ده المسح كان بيرجع بعد أي محاولة فاشلة.
   noteIn.value = ord.ship_note != null ? String(ord.ship_note) : (ord.customer_notes || '');
   noteIn.oninput = function(){ jtPaintPreview(ord); };
+  $id('jt-ex').style.display = ord.exchange_of ? '' : 'none';
+  if(ord.exchange_of){
+    $id('jt-ex-on').checked = true; $id('jt-ex-w').style.display = '';
+    $id('jt-ex-on').onchange = function(){ $id('jt-ex-w').style.display = this.checked ? '' : 'none'; };
+    var tk0 = takeBackFromNote(ord.customer_notes); $id('jt-take').value = tk0;
+    if(!tk0) sb.from('orders').select('product_name').eq('id', ord.exchange_of).eq('tenant_id', currentTenantId).maybeSingle().then(function(r){
+      if(r && r.data && sel && sel.id === ord.id && !$id('jt-take').value) $id('jt-take').value = String(r.data.product_name || '').slice(0, 200);
+    });
+  }
   jtPaintPreview(ord);
   $id('jt-err').textContent = '';
   $id('jt-note').textContent = 'اختار المحافظة والمدينة بأسماء J&T (اسم غلط = J&T ترفض الشحنة) — الاقتراح جاي من مدينة اللاندنج. المنطقة اكتبها زي ما هي في العنوان (نص حر، مطلوبة).';
@@ -420,6 +436,8 @@ async function jtSubmit(ord){
   if(!prov || !city){ err.textContent = 'اختار المحافظة والمدينة الأول'; return; }
   if(!area){ err.textContent = 'اكتب المنطقة — J&T بتطلبها (أي اسم من العنوان: الحي / المنطقة / الشارع الرئيسي)'; return; }
   if(!(w > 0)){ err.textContent = 'الوزن لازم يبقى أكبر من صفر'; return; }
+  var exOn = !!ord.exchange_of && $id('jt-ex-on').checked, take = exOn ? $id('jt-take').value.replace(/\s+/g, ' ').trim() : '';
+  if(exOn && take.length < 2){ err.textContent = 'اكتب المندوب هياخد إيه من العميل (المنتج القديم)'; $id('jt-take').focus(); return; }
   var btn = $id('jt-go');
   btn.disabled = true; btn.textContent = '⏳ بنبعت لـJ&T...'; err.textContent = '';
   var out = {};
@@ -440,7 +458,8 @@ async function jtSubmit(ord){
     var res = await fetch(SUPABASE_URL + '/functions/v1/jt-ship', {
       method: 'POST',
       headers: { 'Content-Type':'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + tk },
-      body: JSON.stringify({ order_id: ord.id, receiver: { prov: prov, city: city, area: area }, weight_kg: w, note: noteVal })
+      body: JSON.stringify({ order_id: ord.id, receiver: { prov: prov, city: city, area: area }, weight_kg: w, note: noteVal,
+        exchange: ord.exchange_of ? exOn : undefined, take_back: ord.exchange_of ? take : undefined })
     });
     out = await res.json().catch(function(){ return {}; });
     if(!res.ok || !out.ok) throw new Error(out.message || 'حصلت مشكلة — حاول تاني');
@@ -476,7 +495,13 @@ async function jtSubmit(ord){
     + (mm ? '\n' + mmMsg : (out.recovered ? '\n(الشحنة كانت متعملة عند J&T من محاولة سابقة — اتسجّلت من غير تكرار)' : ''));
   btn.style.display = 'none'; $id('jt-cancel').style.display = 'none';
   $id('jt-done').style.display = '';
-  $id('jt-print').onclick = function(){ printJtAwb([ord.id]); };
+  if(out.exchange){
+    $id('jt-note').textContent += out.back_tracking_no ? '\nبوليصة الراجع: ' + out.back_tracking_no + '\nاطبع الورقتين: الأولى على الجديد، والتانية مع المندوب يلزقها على القديم.' : '';
+    if(out.back_warning){ $id('jt-err').textContent = '⚠️ ' + out.back_warning; toast('⚠️ ' + out.back_warning, 'er', 9000); }
+  }
+  $id('jt-ex').style.display = 'none';
+  $id('jt-print').textContent = out.exchange ? '🖨️ اطبع البوليصتين' : '🖨️ اطبع البوليصة المعتمدة';
+  $id('jt-print').onclick = function(){ if(out.exchange) printExchangeAwb(ord.id, ord.order_uid); else printJtAwb([ord.id]); };
 }
 
 // ── تيكر الجدول ─────────────────────────────────────────────────────

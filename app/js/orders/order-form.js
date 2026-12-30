@@ -256,9 +256,12 @@ function ofRefreshTotals(){
       return;
     }
     var raw = Math.round((c.sum - credit) * 100) / 100;
-    var diff = Math.max(0, raw);
-    el.textContent = 'سعر المنتجات الجديدة ' + num(c.sum) + ' ج − قيمة الراجع ' + num(credit) + ' ج = فرق ' + num(diff) + ' ج'
-      + (raw < 0 ? '\n↩️ العميل ليه ' + num(-raw) + ' ج — بيترجعوله بره السيستم (التحصيل صفر)' : '');
+    var ship = ofState.ship || 0;                          // (v97) شحن رايح جاي على العميل بيتجمع على الفرق
+    var diff = Math.max(0, Math.round((raw + ship) * 100) / 100);
+    el.textContent = 'سعر المنتجات الجديدة ' + num(c.sum) + ' ج − قيمة الراجع ' + num(credit) + ' ج = فرق ' + num(Math.max(0, raw)) + ' ج'
+      + (ship ? '\n🚚 السبب «مش مناسب»: شحن رايح جاي على العميل حوالي ' + num(ship) + ' ج، والتحصيل ' + num(diff) + ' ج' : '')
+      + (raw < 0 && ship ? (raw + ship < 0 ? '\n↩️ والعميل ليه ' + num(-(raw + ship)) + ' ج بعد خصم الشحن، بيترجعوله بره السيستم' : '')
+        : raw < 0 ? '\n↩️ العميل ليه ' + num(-raw) + ' ج — بيترجعوله بره السيستم (التحصيل صفر)' : '');
     if(!ofState.codTouched) $id('of-cod').value = String(diff);
   }else{
     el.textContent = 'الإجمالي (مبلغ التحصيل): ' + num(c.sum) + ' ج';
@@ -296,6 +299,9 @@ async function ofFillAddress(o){
   citySel.onchange = fillAreas;
 }
 
+// (v97) الاستبدال مفتوح من طلب العميل وسببه «مش مناسب» = الشحن رايح جاي عليه: الخارجة + الراجعة (نص الخارجة عند J&T — اتقاس)
+export function ofReqShip(q){ return q && q.reason && q.reason !== 'defect' && q.freight > 0 ? Math.round(q.freight * 1.5) : 0; }
+
 // opts: { mode:'new' } أو { mode:'exchange', order: <الأوردر الأصلي كامل> }
 export function openOrderForm(opts){
   opts = opts || {};
@@ -305,7 +311,7 @@ export function openOrderForm(opts){
   var ex = opts.mode === 'exchange';
   var o = ex ? opts.order : null;
   if(ex && !ofExchangeAllowed(o)){ toast(OF_ERR.exchange_not_delivered, 'er'); return; }
-  ofState = { mode: ex ? 'exchange' : 'new', orig: o, busy: false, codTouched: false, noteTouched: false, ret: [] };
+  ofState = { mode: ex ? 'exchange' : 'new', orig: o, busy: false, codTouched: false, noteTouched: false, ret: [], ship: ex ? ofReqShip(opts.request) : 0 };
   var bd = ofModalEl();
   $id('of-ttl').textContent = ex ? ('🔁 طلب استبدال لأوردر #' + (o.order_uid || '')) : '➕ أوردر جديد';
   $id('of-sub').textContent = ex

@@ -61,3 +61,14 @@ html.dark .rt-st.s-green{background:#0d2b22;color:#6ee7b7;}
 html.dark .rt-st.s-purple,html.dark .rt-pill.k-return{background:#2e1065;border-color:#4c1d95;color:#ddd6fe;}
 html.dark .rt-act .rt-main{background:#15803d;border-color:#15803d;color:#fff;}
 html.dark .rt-act .rt-no{border-color:#7f1d1d;color:#fca5a5;}
+/* v97: القطعة الراجعة على الكارت (ship-back.js) */
+.rt-ship{padding:9px 12px;border:1px solid var(--brd);border-inline-start:4px solid #94a3b8;border-radius:12px;background:var(--bg);font-size:.84rem;line-height:1.8;}
+.rt-ship.go{border-inline-start-color:#3b82f6;}.rt-ship.ok{border-inline-start-color:#10b981;}.rt-ship.warn{border-inline-start-color:#f59e0b;}.rt-ship.bad{border-inline-start-color:#ef4444;}
+.rt-foot .rt-go{background:#1d4ed8;border-color:#1d4ed8;color:#fff;}
+.rt-foot .rt-go:hover{background:#1e40af;border-color:#1e40af;color:#fff;}
+.sb-g2{margin-top:10px;}
+.xawb-list{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+.jt-ex{margin-top:12px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;}
+.jt-ex-t{display:flex;align-items:center;gap:8px;font-size:.86rem;font-weight:800;color:#1e3a8a;}
+.jt-ex .jt-note-lbl{margin-top:8px;}
+html.dark .jt-ex{background:#172554;border-color:#1e3a8a;}html.dark .jt-ex-t{color:#bfdbfe;}
