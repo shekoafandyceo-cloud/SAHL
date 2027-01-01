@@ -18,6 +18,7 @@ const ERR = {
   upload_expired: 'الرفع خد وقت طويل. اضغط «ابعت الطلب» تاني.',
   files_missing: 'فيه ملف ما اترفعش كامل. اضغط «ابعت الطلب» تاني.',
   bad_files: 'فيه ملف مش مقبول. جرّب صورة أو فيديو تاني.',
+  video_gone: 'الموبايل ما سمحش لنا نقرا الفيديو ده. اختاره تاني، ولو اتكررت صوّر فيديو جديد بالكاميرا.',
   bad_description: 'اكتب وصف للمشكلة، 10 حروف على الأقل.',
   late: 'المنتج السليم آخره 14 يوم من الاستلام، فمش هينفع نقبل الطلب.',
   blocked: 'الأوردر ده مش متاح عليه طلب دلوقتي. كلمنا على واتساب.'
@@ -40,7 +41,7 @@ const ST = {
 };
 const STEPS = ['استلمنا الطلب', 'المراجعة', 'الموافقة', { exchange: 'توصيل البديل واستلام القديم', return: 'استلام المنتج وفحصه' }];
 
-let tab = 'new', found = null, busy = false, imgs = [], vid = null, seq = 0;
+let tab = 'new', found = null, busy = false, imgs = [], vid = null, reading = null, seq = 0;
 
 // ── السيرفر ──
 async function api(body) {
@@ -210,12 +211,35 @@ function drawImages() {
   $('img-add').hidden = imgs.length >= MAX_IMG;
 }
 function rm(label, fn) { const b = el('button', '', 'شيل'); b.type = 'button'; b.setAttribute('aria-label', label); b.onclick = fn; return b; }
+// كروم على أندرويد بيدّي الصفحة مسار مؤقت للفيديو، ولو وقته اتغيّر بيوقف الرفع قبل ما يبدأ (ERR_UPLOAD_FILE_CHANGED) وكل إعادة بتقع زيها.
+// فبننسخه في الذاكرة أول ما يتختار، زي ما الصور بتتنسخ في shrink. وبعدها أي تغيير في الملف مابيفرقش.
+async function readAll(f, onp) {
+  const STEP = 4 * 1024 * 1024, parts = [];
+  for (let at = 0; at < f.size; at += STEP) {
+    const want = Math.min(STEP, f.size - at), b = await f.slice(at, at + want).arrayBuffer();
+    if (b.byteLength !== want) throw new Error('short');
+    parts.push(b); onp(Math.min(1, (at + want) / f.size));
+  }
+  return parts;
+}
+function vidBusy(p) { $('vid').disabled = p != null; $('vid-txt').textContent = p == null ? 'إضافة فيديو' : `بنجهّز الفيديو... ${Math.round(p * 100)}%`; }
 function onVideo() {
-  const f = $('vid').files[0]; $('vid').value = ''; if (!f) return; mark('f-vid', '');
+  const f = $('vid').files[0]; if (!f || reading) return;
+  mark('f-vid', ''); $('req-msg').textContent = '';
+  reading = takeVideo(f).finally(() => { reading = null; $('vid').value = ''; vidBusy(null); $('req-msg').textContent = ''; });
+}
+async function takeVideo(f) {
   const type = (f.type || '').split(';')[0], mime = VIDEO_MIME.includes(type) ? type : VIDEO_EXT[(f.name.split('.').pop() || '').toLowerCase()];
   if (!mime) return mark('f-vid', 'نوع الفيديو ده مش مدعوم. صوّره بكاميرا الموبايل وارفعه.');
   if (f.size > MAX_VIDEO) return mark('f-vid', `الفيديو ${Math.round(f.size / 1048576)} ميجا، والحد 50. صوّر فيديو أقصر، حوالي 15 ثانية.`);
-  dropVideo(); vid = { blob: f, mime, url: URL.createObjectURL(f) };
+  let parts = null; vidBusy(0);
+  for (let i = 0; i < 2 && !parts; i++) {
+    try { parts = await readAll(f, vidBusy); } catch { if (!i) await new Promise((r) => setTimeout(r, 400)); }
+  }
+  // ملف فاضي أو مابيتقريش: نقوله هنا على طول، مش بعد ما يدوس إرسال. ومن غير accept كروم بيفتح «الملفات» بدل معرض الصور
+  if (!parts || !parts.length) { $('vid').removeAttribute('accept'); return mark('f-vid', ERR.video_gone); }
+  const blob = new Blob(parts, { type: mime });
+  dropVideo(); vid = { blob, mime, url: URL.createObjectURL(blob) };
   const d = el('div', 'shot vid'), v = el('video'); v.src = vid.url; v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-label', 'الفيديو اللي اخترته');
   d.append(v, rm('شيل الفيديو', dropVideo)); $('vid-add').before(d); $('vid-add').hidden = true;
 }
@@ -223,6 +247,7 @@ function dropVideo() { if (vid) URL.revokeObjectURL(vid.url); vid = null; $('vid
 
 async function onSend(ev) {
   ev.preventDefault(); if (busy || !found) return;
+  if (reading) { $('req-msg').textContent = 'ثواني، الفيديو لسه بيتجهّز. اضغط «ابعت الطلب» لما يظهر.'; return; }
   const kind = val('kind'), reason = val('reason'), description = $('desc').value.trim();
   $('req-msg').textContent = '';
   mark('f-kind', kind ? '' : 'اختار استبدال ولا استرجاع.'); mark('f-reason', reason ? tooLate() ? ERR.late : '' : 'اختار السبب.');
